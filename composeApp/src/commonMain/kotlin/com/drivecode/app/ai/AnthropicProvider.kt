@@ -1,0 +1,176 @@
+package com.drivecode.app.ai
+
+import com.drivecode.app.model.Role
+import com.drivecode.app.model.ToolCall
+import com.drivecode.app.model.newId
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+
+class AnthropicProvider(
+    private val apiKey: String,
+    baseUrl: String,
+    private val model: String,
+) : LlmProvider {
+
+    private val endpoint: String = run {
+        val trimmed = baseUrl.trim().trimEnd('/').ifEmpty { "https://api.anthropic.com" }
+        if (trimmed.endsWith("/messages")) trimmed else "$trimmed/v1/messages"
+    }
+
+    override fun stream(request: LlmRequest): Flow<LlmEvent> = flow {
+        val payload = buildJsonObject {
+            put("model", model)
+            put("max_tokens", 8192)
+            put("stream", true)
+            if (request.systemPrompt.isNotBlank()) put("system", request.systemPrompt)
+            put("messages", buildTurns(request))
+            if (request.tools.isNotEmpty()) {
+                put("tools", buildJsonArray {
+                    request.tools.forEach { spec ->
+                        addJsonObject {
+                            put("name", spec.name)
+                            put("description", spec.description)
+                            put("input_schema", spec.parameters)
+                        }
+                    }
+                })
+            }
+        }.toString()
+
+        val calls = LinkedHashMap<Int, AnthropicCallAccumulator>()
+        var stopReason: String? = null
+
+        streamSse(
+            url = endpoint,
+            body = payload,
+            headers = mapOf(
+                "x-api-key" to apiKey,
+                "anthropic-version" to "2023-06-01",
+            ),
+        ) { data ->
+            val event = parseSseJson(data) ?: return@streamSse
+            when (event.string("type")) {
+                "content_block_start" -> {
+                    val index = event.int("index") ?: 0
+                    val block = event["content_block"]?.jsonObject
+                    if (block?.string("type") == "tool_use") {
+                        calls[index] = AnthropicCallAccumulator(
+                            id = block.string("id") ?: "",
+                            name = block.string("name") ?: "",
+                        )
+                    }
+                }
+
+                "content_block_delta" -> {
+                    val index = event.int("index") ?: 0
+                    val delta = event["delta"]?.jsonObject ?: return@streamSse
+                    when (delta.string("type")) {
+                        "text_delta" -> {
+                            val text = delta.string("text")
+                            if (!text.isNullOrEmpty()) emit(LlmEvent.Text(text))
+                        }
+
+                        "input_json_delta" -> {
+                            val partial = delta.string("partial_json") ?: ""
+                            calls.getOrPut(index) { AnthropicCallAccumulator() }.arguments.append(partial)
+                        }
+                    }
+                }
+
+                "message_delta" -> {
+                    stopReason = event["delta"]?.jsonObject?.string("stop_reason")
+                }
+
+                "error" -> {
+                    val message = event["error"]?.jsonObject?.string("message")
+                    throw ProviderException("Provider error: ${message ?: data.take(300)}")
+                }
+            }
+        }
+
+        if (calls.isNotEmpty()) {
+            emit(
+                LlmEvent.ToolCalls(
+                    calls.entries.sortedBy { it.key }.map { (_, acc) ->
+                        ToolCall(
+                            id = acc.id.ifBlank { newId("call") },
+                            name = acc.name,
+                            argumentsJson = acc.arguments.toString().ifBlank { "{}" },
+                        )
+                    }
+                )
+            )
+        }
+        emit(LlmEvent.Done(stopReason))
+    }
+
+    private fun buildTurns(request: LlmRequest): JsonArray {
+        val turns = mutableListOf<AnthropicTurn>()
+
+        fun append(role: String, block: JsonObject) {
+            val last = turns.lastOrNull()
+            if (last != null && last.role == role) last.blocks += block
+            else turns += AnthropicTurn(role, mutableListOf(block))
+        }
+
+        request.messages.forEach { message ->
+            when (message.role) {
+                Role.USER -> if (message.content.isNotBlank()) append("user", textBlock(message.content))
+
+                Role.TOOL -> append(
+                    "user",
+                    buildJsonObject {
+                        put("type", "tool_result")
+                        put("tool_use_id", message.toolCallId ?: "")
+                        if (message.isError) {
+                            put("content", "Error: ${message.content}")
+                            put("is_error", true)
+                        } else {
+                            put("content", message.content.ifBlank { "(no output)" })
+                        }
+                    },
+                )
+
+                Role.ASSISTANT -> {
+                    if (message.content.isNotBlank()) append("assistant", textBlock(message.content))
+                    message.toolCalls.forEach { call ->
+                        append(
+                            "assistant",
+                            buildJsonObject {
+                                put("type", "tool_use")
+                                put("id", call.id)
+                                put("name", call.name)
+                                put("input", jsonObjectOf(call.argumentsJson))
+                            },
+                        )
+                    }
+                }
+
+                Role.SYSTEM -> Unit
+            }
+        }
+
+        return buildJsonArray {
+            turns.forEach { turn ->
+                addJsonObject {
+                    put("role", turn.role)
+                    put("content", buildJsonArray { turn.blocks.forEach { add(it) } })
+                }
+            }
+        }
+    }
+}
+
+private data class AnthropicTurn(val role: String, val blocks: MutableList<JsonObject>)
+
+private class AnthropicCallAccumulator(val id: String = "", val name: String = "") {
+    val arguments = StringBuilder()
+}

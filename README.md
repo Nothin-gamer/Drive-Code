@@ -1,1 +1,91 @@
-# Ai-Agent
+# Drive Code
+
+Kotlin Multiplatform coding agent for Android and Windows desktop. Chat with an LLM and, on desktop, let it read, write and run things inside a project folder you pick.
+
+Built with Compose Multiplatform, Ktor and kotlinx-serialization. One shared `composeApp` module: `commonMain` holds UI and logic, `androidMain` and `desktopMain` hold the platform bits.
+
+## Providers
+
+Keys are entered in the app under Settings and stored on the device. Nothing is baked into the repo.
+
+| Provider | Endpoint | Notes |
+| --- | --- | --- |
+| OpenAI | any OpenAI-compatible base URL, e.g. `https://api.openai.com/v1` | also works for OpenRouter, Groq, LM Studio, Ollama `/v1` |
+| Gemini | `https://generativelanguage.googleapis.com` | sent as `x-goog-api-key` |
+| Anthropic | `https://api.anthropic.com` | native messages API |
+
+Responses stream over SSE. Tool calls are parsed per provider so the agent loop behaves the same on all three.
+
+## Agent tools (desktop only)
+
+Settings → toggle "Agent tools" and pick a workspace folder. Available tools:
+
+- `list_files` and `read_file` run automatically.
+- `write_file` and `run_command` wait for your approval in the chat, each call shown with its arguments.
+- Paths are jailed to the workspace folder, skipped folders are ignored, and commands time out after 180s with capped output.
+
+The loop stops after `maxSteps` (default 12) tool turns. Android builds the chat only and shows "desktop only" where the tools would be.
+
+## Requirements
+
+- JDK 17
+- Android SDK with platform 34 and build-tools 34.0.0 for the Android target
+- Gradle wrapper is included, no local Gradle needed
+
+`local.properties` must point at your SDK (`sdk.dir=...`). It is gitignored.
+
+## Build and run
+
+Windows desktop, from a development run:
+
+```
+gradlew.bat :composeApp:run
+```
+
+Windows installer:
+
+```
+gradlew.bat :composeApp:packageMsi
+```
+
+Output lands in `composeApp/build/compose/binaries/main/msi/`. `packageExe` produces an EXE instead. On Linux or macOS use `./gradlew` with the same tasks.
+
+Android debug APK:
+
+```
+gradlew.bat :composeApp:assembleDebug
+```
+
+Then install it:
+
+```
+adb install -r composeApp/build/outputs/apk/debug/composeApp-debug.apk
+```
+
+Release builds need your own signing config added to `composeApp/build.gradle.kts`.
+
+## Storage
+
+- Android: SharedPreferences.
+- Desktop: JSON files in `%APPDATA%/DriveCode` on Windows, `~/.drivecode` elsewhere. One file per conversation plus `settings.json`.
+
+No database, no cloud sync. Deleting those folders resets the app.
+
+## Layout
+
+```
+composeApp/src/commonMain/kotlin/com/drivecode/app/
+  model/      conversation, message, settings types
+  ai/         HTTP/SSE layer, OpenAI, Anthropic, Gemini adapters
+  chat/       ChatController: streaming, agent loop, approvals
+  tools/      tool specs and expect runner
+  storage/    Store interface and file store
+  ui/         App, ChatPane, Markdown, Settings, Theme
+  platform/   expect declarations
+composeApp/src/androidMain/  MainActivity, Platform actuals, chat-only tool stub
+composeApp/src/desktopMain/  Main.kt, Platform actuals, DesktopToolRunner
+```
+
+## Status
+
+Both targets compile: `:composeApp:compileKotlinDesktop` and `:composeApp:assembleDebug` pass. The UI has not been run or visually checked (the build environment has no display), so layout and streaming behaviour on real devices are unverified.

@@ -1,0 +1,157 @@
+package com.drivecode.app.ai
+
+import com.drivecode.app.model.Role
+import com.drivecode.app.model.ToolCall
+import com.drivecode.app.model.newId
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+
+class GeminiProvider(
+    private val apiKey: String,
+    baseUrl: String,
+    private val model: String,
+) : LlmProvider {
+
+    private val endpoint: String = run {
+        var root = baseUrl.trim().trimEnd('/')
+        if (root.isEmpty()) root = "https://generativelanguage.googleapis.com"
+        if (!root.contains("/v1beta") && !root.contains("/v1")) root = "$root/v1beta"
+        "$root/models/$model:streamGenerateContent?alt=sse"
+    }
+
+    override fun stream(request: LlmRequest): Flow<LlmEvent> = flow {
+        val payload = buildJsonObject {
+            if (request.systemPrompt.isNotBlank()) {
+                put("systemInstruction", buildJsonObject {
+                    put("parts", buildJsonArray { addJsonObject { put("text", request.systemPrompt) } })
+                })
+            }
+            put("contents", buildContents(request))
+            if (request.tools.isNotEmpty()) {
+                put("tools", buildJsonArray {
+                    addJsonObject {
+                        put("functionDeclarations", buildJsonArray {
+                            request.tools.forEach { spec ->
+                                addJsonObject {
+                                    put("name", spec.name)
+                                    put("description", spec.description)
+                                    put("parameters", spec.parameters)
+                                }
+                            }
+                        })
+                    }
+                })
+            }
+            put("generationConfig", buildJsonObject {
+                put("temperature", 0.2)
+            })
+        }.toString()
+
+        val calls = mutableListOf<ToolCall>()
+        var stopReason: String? = null
+
+        streamSse(
+            url = endpoint,
+            body = payload,
+            headers = mapOf("x-goog-api-key" to apiKey),
+        ) { data ->
+            val chunk = parseSseJson(data) ?: return@streamSse
+            chunk["error"]?.let { throw ProviderException("Provider error: ${it.toString().take(400)}") }
+            val candidate = chunk["candidates"]?.let { runCatching { it.jsonArray.firstOrNull() }.getOrNull() }
+                ?.jsonObject ?: return@streamSse
+
+            candidate.string("finishReason")?.let { stopReason = it }
+            val parts = candidate["content"]?.jsonObject?.get("parts")?.let {
+                runCatching { it.jsonArray }.getOrNull()
+            } ?: return@streamSse
+
+            parts.forEach { part ->
+                val obj = part.jsonObject
+                obj.string("text")?.let { text ->
+                    if (text.isNotEmpty()) emit(LlmEvent.Text(text))
+                }
+                obj["functionCall"]?.jsonObject?.let { call ->
+                    val name = call.string("name") ?: return@forEach
+                    val args = call["args"]?.toString()?.ifBlank { "{}" } ?: "{}"
+                    calls += ToolCall(id = newId("call"), name = name, argumentsJson = args)
+                }
+            }
+        }
+
+        if (calls.isNotEmpty()) emit(LlmEvent.ToolCalls(calls))
+        emit(LlmEvent.Done(stopReason))
+    }
+
+    private fun buildContents(request: LlmRequest): JsonArray {
+        val turns = mutableListOf<GeminiTurn>()
+
+        fun append(role: String, part: JsonObject) {
+            val last = turns.lastOrNull()
+            if (last != null && last.role == role) last.parts += part
+            else turns += GeminiTurn(role, mutableListOf(part))
+        }
+
+        request.messages.forEach { message ->
+            when (message.role) {
+                Role.USER -> if (message.content.isNotBlank()) {
+                    append("user", buildJsonObject { put("text", message.content) })
+                }
+
+                Role.TOOL -> append(
+                    "user",
+                    buildJsonObject {
+                        put("functionResponse", buildJsonObject {
+                            put("name", message.toolName ?: "tool")
+                            put(
+                                "response",
+                                buildJsonObject {
+                                    if (message.isError) put("error", message.content)
+                                    else put("result", message.content)
+                                },
+                            )
+                        })
+                    },
+                )
+
+                Role.ASSISTANT -> {
+                    if (message.content.isNotBlank()) {
+                        append("model", buildJsonObject { put("text", message.content) })
+                    }
+                    message.toolCalls.forEach { call ->
+                        append(
+                            "model",
+                            buildJsonObject {
+                                put("functionCall", buildJsonObject {
+                                    put("name", call.name)
+                                    put("args", jsonObjectOf(call.argumentsJson))
+                                })
+                            },
+                        )
+                    }
+                }
+
+                Role.SYSTEM -> Unit
+            }
+        }
+
+        return buildJsonArray {
+            turns.forEach { turn ->
+                addJsonObject {
+                    put("role", turn.role)
+                    put("parts", buildJsonArray { turn.parts.forEach { add(it) } })
+                }
+            }
+        }
+    }
+}
+
+private data class GeminiTurn(val role: String, val parts: MutableList<JsonObject>)
