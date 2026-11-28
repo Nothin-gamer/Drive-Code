@@ -30,7 +30,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -40,7 +39,6 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
 sealed interface MdBlock {
@@ -173,7 +171,7 @@ fun parseMarkdown(source: String): List<MdBlock> {
 fun MarkdownText(text: String, modifier: Modifier = Modifier) {
     val blocks = remember(text) { parseMarkdown(text) }
     SelectionContainer {
-        Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
             blocks.forEach { block ->
                 when (block) {
                     is MdBlock.Paragraph -> Text(
@@ -185,26 +183,24 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier) {
                     is MdBlock.Heading -> Text(
                         text = inlineMarkdown(block.text),
                         color = TextPrimary,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = when (block.level) {
-                            1 -> 22.sp
-                            2 -> 19.sp
-                            3 -> 17.sp
-                            else -> 16.sp
+                        style = when (block.level) {
+                            1 -> MaterialTheme.typography.headlineSmall
+                            2 -> MaterialTheme.typography.titleLarge
+                            3 -> MaterialTheme.typography.titleMedium
+                            else -> MaterialTheme.typography.titleSmall
                         },
-                        lineHeight = 28.sp,
-                        modifier = Modifier.padding(top = 4.dp),
+                        modifier = Modifier.padding(top = Spacing.xs),
                     )
 
                     is MdBlock.ListItem -> Row(
-                        modifier = Modifier.padding(start = (block.depth * 14).dp),
+                        modifier = Modifier.padding(start = (block.depth * 12).dp),
                         verticalAlignment = Alignment.Top,
                     ) {
                         Text(
                             text = if (block.marker.first().isDigit()) block.marker else "•",
                             color = TextMuted,
                             style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.width(22.dp),
+                            modifier = Modifier.width(18.dp),
                         )
                         Text(
                             text = inlineMarkdown(block.text),
@@ -216,19 +212,19 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier) {
                     is MdBlock.Quote -> Row(
                         Modifier
                             .height(IntrinsicSize.Min)
-                            .padding(vertical = 2.dp)
+                            .padding(vertical = Spacing.xxs)
                     ) {
                         Box(
                             Modifier
-                                .width(3.dp)
+                                .width(2.dp)
                                 .fillMaxHeight()
-                                .background(Accent.copy(alpha = 0.4f))
+                                .background(Accent.copy(alpha = 0.45f))
                         )
-                        Spacer(Modifier.width(10.dp))
+                        Spacer(Modifier.width(Spacing.md))
                         Text(
                             text = inlineMarkdown(block.text),
                             color = TextMuted,
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = MaterialTheme.typography.bodyMedium,
                         )
                     }
 
@@ -236,7 +232,7 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier) {
 
                     is MdBlock.Code -> CodeBlock(block.language, block.code)
 
-                    MdBlock.Divider -> HorizontalDivider(color = Outline)
+                    MdBlock.Divider -> HorizontalDivider(thickness = Stroke.hairline, color = OutlineSubtle)
                 }
             }
         }
@@ -253,16 +249,16 @@ private fun MarkdownTable(headers: List<String>, rows: List<List<String>>) {
                 headers.getOrElse(c) { "" }.length,
                 rows.maxOfOrNull { it.getOrElse(c) { "" }.length } ?: 0,
             )
-            (maxChars * 7.5f + 32f).coerceIn(110f, 280f).dp
+            (maxChars * 7.0f + 26f).coerceIn(96f, 260f).dp
         }
     }
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(Radius.sm)
 
     Box(
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .border(1.dp, Outline, shape)
+            .border(Stroke.hairline, Outline, shape)
             .horizontalScroll(rememberScrollState())
     ) {
         Column {
@@ -270,29 +266,28 @@ private fun MarkdownTable(headers: List<String>, rows: List<List<String>>) {
                 for (c in 0 until colCount) {
                     Text(
                         text = inlineMarkdown(headers.getOrElse(c) { "" }),
-                        color = TextPrimary,
-                        fontSize = 12.5.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold,
+                        color = TextPrimary,
                         modifier = Modifier
                             .width(colWidths[c])
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(horizontal = Spacing.md, vertical = Spacing.sm),
                     )
                 }
             }
             rows.forEachIndexed { rIndex, row ->
-                HorizontalDivider(color = Outline)
+                HorizontalDivider(thickness = Stroke.hairline, color = OutlineSubtle)
                 Row(
                     Modifier.background(if (rIndex % 2 == 0) Surface else CodeBg)
                 ) {
                     for (c in 0 until colCount) {
                         Text(
                             text = inlineMarkdown(row.getOrElse(c) { "" }),
-                            color = TextPrimary.copy(alpha = 0.92f),
-                            fontSize = 12.5.sp,
-                            lineHeight = 19.sp,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
                             modifier = Modifier
                                 .width(colWidths[c])
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                .padding(horizontal = Spacing.md, vertical = Spacing.sm),
                         )
                     }
                 }
@@ -374,7 +369,7 @@ fun inlineMarkdown(text: String): AnnotatedString = buildAnnotatedString {
                 if (labelEnd > i + 1 && urlEnd > labelEnd) {
                     pushStyle(
                         SpanStyle(
-                            color = MaterialThemeInline.link,
+                            color = LinkColor,
                             textDecoration = TextDecoration.Underline,
                         )
                     )
@@ -399,7 +394,7 @@ fun inlineMarkdown(text: String): AnnotatedString = buildAnnotatedString {
 fun CodeBlock(language: String, code: String) {
     val clipboard = LocalClipboardManager.current
     var copied by remember(code) { mutableStateOf(false) }
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(Radius.sm)
     val lineCount = remember(code) { if (code.isEmpty()) 0 else code.count { it == '\n' } + 1 }
 
     LaunchedEffect(copied) {
@@ -414,47 +409,44 @@ fun CodeBlock(language: String, code: String) {
             .fillMaxWidth()
             .clip(shape)
             .background(CodeBg)
-            .border(1.dp, Outline, shape)
+            .border(Stroke.hairline, Outline, shape)
     ) {
         Row(
             Modifier
                 .fillMaxWidth()
                 .background(Surface)
-                .padding(horizontal = 12.dp, vertical = 7.dp),
+                .padding(horizontal = Spacing.md, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = language.ifBlank { "code" }.lowercase() +
                     if (lineCount > 0) " · $lineCount ${if (lineCount == 1) "line" else "lines"}" else "",
+                style = MaterialTheme.typography.labelSmall,
                 color = TextMuted,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 11.sp,
             )
             Spacer(Modifier.weight(1f))
             Text(
                 text = if (copied) "copied" else "copy",
+                style = MaterialTheme.typography.labelSmall,
                 color = if (copied) Accent else TextMuted,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 11.sp,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(5.dp))
+                    .clip(RoundedCornerShape(Radius.xs))
                     .clickable {
                         clipboard.setText(AnnotatedString(code))
                         copied = true
                     }
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                    .padding(horizontal = Spacing.sm, vertical = Spacing.xxs),
             )
         }
+        HorizontalDivider(thickness = Stroke.hairline, color = OutlineSubtle)
         Box(
             Modifier
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .padding(horizontal = Spacing.lg, vertical = Spacing.md)
         ) {
             Text(
                 text = highlight(code, language),
-                fontFamily = FontFamily.Monospace,
-                fontSize = 12.5.sp,
-                lineHeight = 19.sp,
+                style = CodeTypography.code,
                 softWrap = false,
             )
         }
@@ -562,8 +554,4 @@ fun highlight(code: String, language: String): AnnotatedString = buildAnnotatedS
             }
         }
     }
-}
-
-private object MaterialThemeInline {
-    val link: Color get() = Color(0xFF8FA6FF)
 }

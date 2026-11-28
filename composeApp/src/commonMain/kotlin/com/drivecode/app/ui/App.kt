@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,8 +48,6 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -110,19 +109,19 @@ fun DriveCodeApp(controller: ChatController = remember { ChatController() }) {
             BoxWithConstraints(
                 Modifier
                     .fillMaxSize()
-                    .background(Bg)
+                    .background(MaterialTheme.colorScheme.background)
                     .systemBarsPadding()
             ) {
-                val wide = maxWidth >= 900.dp
+                val wide = maxWidth >= 860.dp
 
                 Row(Modifier.fillMaxSize()) {
                     if (wide) {
                         ChatListPanel(
                             state = state,
                             controller = controller,
-                            modifier = Modifier.width(266.dp).fillMaxHeight(),
+                            modifier = Modifier.width(LayoutTokens.sidebarWidth).fillMaxHeight(),
                         )
-                        Box(Modifier.width(1.dp).fillMaxHeight().background(Outline))
+                        Box(Modifier.width(Stroke.hairline).fillMaxHeight().background(Outline))
                     }
 
                     Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -148,12 +147,12 @@ fun DriveCodeApp(controller: ChatController = remember { ChatController() }) {
                     Box(
                         Modifier
                             .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.6f))
+                            .background(Color.Black.copy(alpha = 0.56f))
                             .clickable { showChats = false }
                     )
                     Surface(
-                        color = Surface,
-                        modifier = Modifier.widthIn(max = 300.dp).fillMaxHeight().imePadding(),
+                        color = MaterialTheme.colorScheme.surface,
+                        modifier = Modifier.widthIn(max = 272.dp).fillMaxHeight().imePadding(),
                     ) {
                         ChatListPanel(
                             state = state,
@@ -170,7 +169,7 @@ fun DriveCodeApp(controller: ChatController = remember { ChatController() }) {
                     Box(
                         Modifier
                             .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.68f))
+                            .background(Color.Black.copy(alpha = 0.64f))
                             .clickable { showSettings = false }
                     )
                     SettingsPanel(
@@ -184,8 +183,8 @@ fun DriveCodeApp(controller: ChatController = remember { ChatController() }) {
                         modifier = Modifier
                             .align(Alignment.Center)
                             .fillMaxWidth(0.94f)
-                            .widthIn(max = 660.dp)
-                            .fillMaxHeight(0.92f),
+                            .widthIn(max = LayoutTokens.settingsMaxWidth)
+                            .fillMaxHeight(0.90f),
                     )
                 }
             }
@@ -194,11 +193,12 @@ fun DriveCodeApp(controller: ChatController = remember { ChatController() }) {
 }
 
 @Composable
-fun LogoMark(size: Int = 26) {
+fun LogoMark(size: Int = 22) {
+    val corner = (size * 0.28f).dp
     Box(
         Modifier
             .size(size.dp)
-            .clip(RoundedCornerShape((size / 4).dp))
+            .clip(RoundedCornerShape(corner))
             .background(Accent),
         contentAlignment = Alignment.Center,
     ) {
@@ -206,7 +206,7 @@ fun LogoMark(size: Int = 26) {
             text = "D",
             color = AccentInk,
             fontWeight = FontWeight.Bold,
-            fontSize = (size * 0.55).sp,
+            fontSize = (size * 0.54f).sp,
         )
     }
 }
@@ -223,25 +223,25 @@ fun PillButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier,
-        shape = RoundedCornerShape(9.dp),
+        shape = RoundedCornerShape(Radius.sm),
         color = when {
             primary && enabled -> Accent
-            primary -> Accent.copy(alpha = 0.4f)
+            primary -> Accent.copy(alpha = 0.35f)
             else -> SurfaceRaised
         },
-        border = if (primary) null else BorderStroke(1.dp, Outline),
+        border = if (primary) null else BorderStroke(Stroke.hairline, Outline),
     ) {
         Text(
             text = label,
+            style = MaterialTheme.typography.labelLarge,
             color = when {
                 primary && enabled -> AccentInk
-                primary -> AccentInk.copy(alpha = 0.6f)
+                primary -> AccentInk.copy(alpha = 0.55f)
                 enabled -> TextPrimary
-                else -> TextMuted.copy(alpha = 0.6f)
+                else -> TextMuted.copy(alpha = 0.5f)
             },
-            fontSize = 12.5.sp,
-            fontWeight = if (primary) FontWeight.SemiBold else FontWeight.Normal,
-            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+            fontWeight = if (primary) FontWeight.SemiBold else FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
         )
     }
 }
@@ -256,48 +256,55 @@ private fun TopBar(
     onPickFolder: () -> Unit,
 ) {
     val credential = state.settings.credential()
-    Column {
+    Column(Modifier.background(Bg)) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(58.dp)
-                .padding(horizontal = 14.dp),
+                .height(LayoutTokens.topBarHeight)
+                .padding(horizontal = Spacing.lg),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (compact) {
-                Text(
-                    text = "chats",
-                    color = TextMuted,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 12.sp,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onOpenChats)
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                )
-                Spacer(Modifier.width(12.dp))
+                Surface(
+                    onClick = onOpenChats,
+                    shape = RoundedCornerShape(Radius.sm),
+                    color = SurfaceRaised,
+                    border = BorderStroke(Stroke.hairline, Outline),
+                ) {
+                    Text(
+                        text = "chats",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextSecondary,
+                        modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs),
+                    )
+                }
+                Spacer(Modifier.width(Spacing.md))
             }
 
-            Column(
-                Modifier
-                    .widthIn(max = 260.dp)
-                    .clip(RoundedCornerShape(8.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .widthIn(max = 300.dp)
+                    .clip(RoundedCornerShape(Radius.sm))
                     .clickable(onClick = onOpenSettings)
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                    .padding(horizontal = Spacing.sm, vertical = Spacing.xs),
             ) {
                 Text(
                     text = state.settings.provider.label,
+                    style = MaterialTheme.typography.titleSmall,
                     color = TextPrimary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = credential.model.ifBlank { "no model set" },
+                    text = " / ",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextSubtle,
+                )
+                Text(
+                    text = credential.model.ifBlank { "no model" },
+                    style = MaterialTheme.typography.labelMedium,
                     color = TextMuted,
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -313,53 +320,57 @@ private fun TopBar(
                         ?.substringAfterLast('/')
                         ?.substringAfterLast('\\')
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .widthIn(max = 170.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onPickFolder)
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                Surface(
+                    onClick = onPickFolder,
+                    shape = RoundedCornerShape(Radius.sm),
+                    color = if (state.toolsAvailable) SurfaceRaised else Color.Transparent,
+                    border = BorderStroke(Stroke.hairline, if (state.toolsAvailable) Outline else OutlineSubtle),
                 ) {
-                    Box(
-                        Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(if (state.toolsAvailable) Accent else TextMuted.copy(alpha = 0.45f))
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = if (folderName.isNullOrBlank()) "no folder" else folderName,
-                        color = if (state.toolsAvailable) TextPrimary else TextMuted,
-                        fontSize = 11.5.sp,
-                        fontFamily = FontFamily.Monospace,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .widthIn(max = 160.dp)
+                            .padding(horizontal = Spacing.md, vertical = Spacing.xs),
+                    ) {
+                        Box(
+                            Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(if (state.toolsAvailable) Accent else TextSubtle)
+                        )
+                        Spacer(Modifier.width(Spacing.sm))
+                        Text(
+                            text = if (folderName.isNullOrBlank()) "no folder" else folderName,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (state.toolsAvailable) TextSecondary else TextMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(Spacing.sm))
             }
 
             Text(
-                text = "＋ new chat",
+                text = "+ new",
+                style = MaterialTheme.typography.labelLarge,
                 color = Accent,
-                fontSize = 12.5.sp,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(Radius.sm))
                     .clickable(onClick = onNewChat)
-                    .padding(horizontal = 9.dp, vertical = 6.dp),
+                    .padding(horizontal = Spacing.md, vertical = Spacing.xs),
             )
             Text(
                 text = "settings",
+                style = MaterialTheme.typography.labelLarge,
                 color = TextMuted,
-                fontSize = 12.5.sp,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(Radius.sm))
                     .clickable(onClick = onOpenSettings)
-                    .padding(horizontal = 9.dp, vertical = 6.dp),
+                    .padding(horizontal = Spacing.md, vertical = Spacing.xs),
             )
         }
-        HorizontalDivider(color = Outline)
+        HorizontalDivider(thickness = Stroke.hairline, color = Outline)
     }
 }
 
@@ -387,30 +398,24 @@ fun ChatListPanel(
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 16.dp),
+                .height(LayoutTokens.topBarHeight)
+                .padding(horizontal = Spacing.lg),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            LogoMark(26)
-            Spacer(Modifier.width(10.dp))
-            Column {
-                Text(
-                    text = "Drive Code",
-                    color = TextPrimary,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = "coding workspace",
-                    color = TextMuted,
-                    fontSize = 10.5.sp,
-                    fontFamily = FontFamily.Monospace,
-                )
-            }
+            LogoMark(20)
+            Spacer(Modifier.width(Spacing.md))
+            Text(
+                text = "Drive Code",
+                style = MaterialTheme.typography.titleMedium,
+                color = TextPrimary,
+            )
         }
 
-        Box(Modifier.padding(horizontal = 12.dp)) {
+        HorizontalDivider(thickness = Stroke.hairline, color = OutlineSubtle)
+
+        Box(Modifier.padding(horizontal = Spacing.md, vertical = Spacing.md)) {
             PillButton(
-                label = "＋  New chat",
+                label = "+  New chat",
                 onClick = {
                     controller.newChat()
                     onNavigate()
@@ -421,30 +426,32 @@ fun ChatListPanel(
         }
 
         if (state.conversations.size >= 2) {
-            Spacer(Modifier.height(10.dp))
             Surface(
                 color = SurfaceRaised,
-                shape = RoundedCornerShape(9.dp),
-                border = BorderStroke(1.dp, Outline),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                shape = RoundedCornerShape(Radius.sm),
+                border = BorderStroke(Stroke.hairline, Outline),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.md)
+                    .padding(bottom = Spacing.md),
             ) {
                 Row(
-                    Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.weight(1f)) {
                         if (search.isEmpty()) {
                             Text(
                                 text = "Search chats...",
-                                color = TextMuted.copy(alpha = 0.65f),
-                                fontSize = 12.sp,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSubtle,
                             )
                         }
                         BasicTextField(
                             value = search,
                             onValueChange = { search = it },
                             singleLine = true,
-                            textStyle = TextStyle(color = TextPrimary, fontSize = 12.sp),
+                            textStyle = MaterialTheme.typography.bodySmall.copy(color = TextPrimary),
                             cursorBrush = SolidColor(Accent),
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -452,44 +459,38 @@ fun ChatListPanel(
                     if (search.isNotEmpty()) {
                         Text(
                             text = "×",
+                            style = MaterialTheme.typography.labelLarge,
                             color = TextMuted,
-                            fontSize = 13.sp,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(RoundedCornerShape(Radius.xs))
                                 .clickable { search = "" }
-                                .padding(horizontal = 4.dp),
+                                .padding(horizontal = Spacing.xs),
                         )
                     }
                 }
             }
         }
 
-        Spacer(Modifier.height(14.dp))
         Text(
             text = "CHATS",
-            color = TextMuted,
-            fontSize = 10.5.sp,
-            fontFamily = FontFamily.Monospace,
-            letterSpacing = 1.sp,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+            style = MaterialTheme.typography.labelSmall,
+            color = TextSubtle,
+            modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs),
         )
 
         if (filtered.isEmpty()) {
             Text(
                 text = if (state.conversations.isEmpty()) "No chats yet." else "No matching chats.",
+                style = MaterialTheme.typography.bodySmall,
                 color = TextMuted,
-                fontSize = 12.5.sp,
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
             )
             Spacer(Modifier.weight(1f))
         } else {
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(
-                    horizontal = 10.dp,
-                    vertical = 4.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xs),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
             ) {
                 items(filtered, key = { it.id }) { conversation ->
                     ConversationRow(
@@ -505,19 +506,27 @@ fun ChatListPanel(
             }
         }
 
-        HorizontalDivider(color = Outline)
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+        HorizontalDivider(thickness = Stroke.hairline, color = OutlineSubtle)
+        Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(5.dp)
+                        .clip(CircleShape)
+                        .background(if (state.toolsAvailable) Accent else TextSubtle)
+                )
+                Spacer(Modifier.width(Spacing.sm))
+                Text(
+                    text = platformLabel.lowercase() + " · " + if (state.toolsAvailable) "tools on" else "chat only",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextMuted,
+                )
+            }
+            Spacer(Modifier.height(Spacing.xxs))
             Text(
-                text = platformLabel.lowercase() + " · " + if (state.toolsAvailable) "agent tools on" else "chat only",
-                color = TextMuted,
-                fontSize = 10.5.sp,
-                fontFamily = FontFamily.Monospace,
-            )
-            Text(
-                text = "keys and chats stay on this device",
-                color = TextMuted.copy(alpha = 0.7f),
-                fontSize = 10.5.sp,
-                fontFamily = FontFamily.Monospace,
+                text = "stored locally on device",
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSubtle,
             )
         }
     }
@@ -532,36 +541,47 @@ private fun ConversationRow(
 ) {
     Surface(
         color = if (selected) SurfaceHover else Color.Transparent,
-        shape = RoundedCornerShape(9.dp),
+        shape = RoundedCornerShape(Radius.sm),
         modifier = Modifier.fillMaxWidth(),
         onClick = onClick,
     ) {
         Row(
-            Modifier.padding(start = 11.dp, end = 6.dp, top = 9.dp, bottom = 9.dp),
+            Modifier.padding(start = Spacing.md, end = Spacing.xs, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (selected) {
+                Box(
+                    Modifier
+                        .width(2.dp)
+                        .height(22.dp)
+                        .clip(RoundedCornerShape(1.dp))
+                        .background(Accent)
+                )
+                Spacer(Modifier.width(Spacing.md))
+            }
             Column(Modifier.weight(1f)) {
                 Text(
                     text = conversation.title.ifBlank { "New chat" },
-                    color = if (selected) TextPrimary else TextPrimary.copy(alpha = 0.85f),
-                    fontSize = 13.sp,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                    color = if (selected) TextPrimary else TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = "${conversation.messages.count { it.role != Role.TOOL }} messages",
-                    color = TextMuted,
-                    fontSize = 10.5.sp,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSubtle,
                 )
             }
             Text(
                 text = "×",
-                color = TextMuted,
-                fontSize = 14.sp,
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextSubtle,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(Radius.xs))
                     .clickable(onClick = onDelete)
-                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                    .padding(horizontal = Spacing.sm, vertical = Spacing.xxs),
             )
         }
     }

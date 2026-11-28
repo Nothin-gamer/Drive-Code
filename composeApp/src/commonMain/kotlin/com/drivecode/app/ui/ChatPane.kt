@@ -16,15 +16,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,7 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -48,12 +50,9 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.drivecode.app.chat.ChatController
 import com.drivecode.app.chat.ChatUiState
 import com.drivecode.app.chat.PendingApproval
@@ -126,9 +125,9 @@ fun ChatPane(
             } else {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize().widthIn(max = 940.dp),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 22.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier = Modifier.fillMaxSize().widthIn(max = LayoutTokens.chatMaxWidth),
+                    contentPadding = PaddingValues(horizontal = Spacing.xl, vertical = Spacing.xl),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.lg),
                 ) {
                     items(state.messages, key = { it.id }) { message ->
                         MessageRow(
@@ -147,19 +146,18 @@ fun ChatPane(
                                 if (lastIndex >= 0) listState.animateScrollToItem(lastIndex)
                             }
                         },
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(Radius.pill),
                         color = SurfaceRaised,
-                        border = BorderStroke(1.dp, Outline),
+                        border = BorderStroke(Stroke.hairline, Outline),
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = 12.dp),
+                            .padding(bottom = Spacing.md),
                     ) {
                         Text(
                             text = "↓ latest",
-                            color = TextPrimary,
-                            fontSize = 11.5.sp,
-                            fontFamily = FontFamily.Monospace,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextSecondary,
+                            modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs),
                         )
                     }
                 }
@@ -180,10 +178,10 @@ private fun BottomArea(
     Box(Modifier.fillMaxWidth().imePadding(), contentAlignment = Alignment.Center) {
         Column(
             Modifier
-                .widthIn(max = 940.dp)
+                .widthIn(max = LayoutTokens.chatMaxWidth)
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 12.dp),
+                .padding(horizontal = Spacing.xl)
+                .padding(bottom = Spacing.md),
         ) {
             state.error?.let { message ->
                 ErrorBanner(
@@ -194,36 +192,42 @@ private fun BottomArea(
                     onRetry = controller::regenerate,
                     onDismiss = controller::dismissError,
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(Spacing.sm))
             }
 
             if (state.status.isNotBlank()) {
-                Text(
-                    text = state.status,
-                    color = Accent,
-                    fontSize = 11.5.sp,
-                    fontFamily = FontFamily.Monospace,
-                    modifier = Modifier.padding(bottom = 6.dp),
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(bottom = Spacing.xs, start = Spacing.xxs),
+                ) {
+                    Box(Modifier.size(5.dp).clip(CircleShape).background(Accent))
+                    Spacer(Modifier.width(Spacing.sm))
+                    Text(
+                        text = state.status,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Accent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
 
             state.pendingApproval?.let { approval ->
                 ApprovalCard(approval, controller)
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(Spacing.sm))
             }
 
             Composer(state, controller)
 
             Text(
                 text = if (supportsAgentTools) {
-                    "enter sends · shift+enter newline · edits, writes and commands need approval"
+                    "enter send · shift+enter newline · edits, writes and commands require approval"
                 } else {
-                    "enter sends · shift+enter newline"
+                    "enter send · shift+enter newline"
                 },
-                color = TextMuted.copy(alpha = 0.65f),
-                fontSize = 10.5.sp,
-                fontFamily = FontFamily.Monospace,
-                modifier = Modifier.padding(top = 7.dp, start = 2.dp),
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSubtle,
+                modifier = Modifier.padding(top = Spacing.xs, start = Spacing.xs),
             )
         }
     }
@@ -236,36 +240,32 @@ private fun Composer(state: ChatUiState, controller: ChatController) {
 
     Surface(
         color = SurfaceRaised,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, if (streaming) Accent.copy(alpha = 0.35f) else Outline),
+        shape = RoundedCornerShape(Radius.lg),
+        border = BorderStroke(Stroke.hairline, if (streaming) Accent.copy(alpha = 0.4f) else Outline),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            Modifier.padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+            Modifier.padding(start = Spacing.lg, end = Spacing.sm, top = Spacing.sm, bottom = Spacing.sm),
             verticalAlignment = Alignment.Bottom,
         ) {
-            Box(Modifier.weight(1f).padding(vertical = 8.dp)) {
+            Box(Modifier.weight(1f).padding(vertical = Spacing.xs)) {
                 if (value.isEmpty()) {
                     Text(
                         text = if (state.toolsAvailable) {
-                            "Ask to explore, fix, or build inside your project folder"
+                            "Ask to explore, fix, or build in your project"
                         } else {
                             "Ask for a feature, a fix, or paste an error"
                         },
-                        color = TextMuted.copy(alpha = 0.75f),
-                        fontSize = 14.sp,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = TextSubtle,
                     )
                 }
                 BasicTextField(
                     value = value,
                     onValueChange = { value = it },
-                    textStyle = TextStyle(
-                        color = TextPrimary,
-                        fontSize = 14.5.sp,
-                        lineHeight = 21.sp,
-                    ),
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = TextPrimary),
                     cursorBrush = SolidColor(Accent),
-                    maxLines = 10,
+                    maxLines = 8,
                     modifier = Modifier
                         .fillMaxWidth()
                         .onPreviewKeyEvent { event ->
@@ -284,7 +284,7 @@ private fun Composer(state: ChatUiState, controller: ChatController) {
                         },
                 )
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(Spacing.sm))
             if (streaming) {
                 PillButton(label = "stop", onClick = controller::stop)
             } else {
@@ -328,42 +328,41 @@ private fun EmptyState(
     }
 
     Column(
-        modifier.padding(horizontal = 28.dp),
+        modifier.padding(horizontal = Spacing.xxl),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        LogoMark(54)
-        Spacer(Modifier.height(18.dp))
+        LogoMark(38)
+        Spacer(Modifier.height(Spacing.lg))
         Text(
             text = "Drive Code",
+            style = MaterialTheme.typography.headlineMedium,
             color = TextPrimary,
-            fontSize = 30.sp,
-            fontWeight = FontWeight.SemiBold,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(Spacing.xs))
         Text(
-            text = "A coding workspace for Windows and Android. Chat, write code, and on desktop inspect, search, and edit your project.",
+            text = "Compact coding workspace for Windows and Android. Chat, write code, and inspect or edit local projects on desktop.",
+            style = MaterialTheme.typography.bodyMedium,
             color = TextMuted,
-            fontSize = 13.5.sp,
-            lineHeight = 20.sp,
-            modifier = Modifier.widthIn(max = 480.dp),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(max = 440.dp),
         )
 
         if (needsSetup || (supportsAgentTools && !toolsAvailable)) {
-            Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spacer(Modifier.height(Spacing.lg))
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 if (needsSetup) {
                     Surface(
                         onClick = onOpenSettings,
                         color = AccentDim,
-                        shape = RoundedCornerShape(9.dp),
-                        border = BorderStroke(1.dp, Accent.copy(alpha = 0.35f)),
+                        shape = RoundedCornerShape(Radius.sm),
+                        border = BorderStroke(Stroke.hairline, Accent.copy(alpha = 0.35f)),
                     ) {
                         Text(
                             text = "Configure provider & model →",
+                            style = MaterialTheme.typography.labelLarge,
                             color = Accent,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
                         )
                     }
                 }
@@ -371,48 +370,47 @@ private fun EmptyState(
                     Surface(
                         onClick = onPickFolder,
                         color = SurfaceRaised,
-                        shape = RoundedCornerShape(9.dp),
-                        border = BorderStroke(1.dp, Outline),
+                        shape = RoundedCornerShape(Radius.sm),
+                        border = BorderStroke(Stroke.hairline, Outline),
                     ) {
                         Text(
                             text = "Pick project folder",
-                            color = TextPrimary,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = TextSecondary,
+                            modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
                         )
                     }
                 }
             }
         }
 
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(Spacing.xxl))
         Column(
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.widthIn(max = 520.dp),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+            modifier = Modifier.widthIn(max = 480.dp),
         ) {
             suggestions.forEach { suggestion ->
                 Surface(
                     color = Surface,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, Outline),
+                    shape = RoundedCornerShape(Radius.md),
+                    border = BorderStroke(Stroke.hairline, Outline),
                     onClick = { onSend(suggestion) },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
-                        Modifier.padding(horizontal = 13.dp, vertical = 11.dp),
+                        Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
                             text = "›",
+                            style = MaterialTheme.typography.labelMedium,
                             color = Accent,
-                            fontSize = 14.sp,
-                            fontFamily = FontFamily.Monospace,
                         )
-                        Spacer(Modifier.width(10.dp))
+                        Spacer(Modifier.width(Spacing.md))
                         Text(
                             text = suggestion,
-                            color = TextPrimary.copy(alpha = 0.9f),
-                            fontSize = 12.5.sp,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextSecondary,
                         )
                     }
                 }
@@ -432,17 +430,16 @@ private fun MessageRow(
         Role.USER -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             Surface(
                 color = SurfaceRaised,
-                shape = RoundedCornerShape(14.dp, 14.dp, 4.dp, 14.dp),
-                border = BorderStroke(1.dp, Outline),
-                modifier = Modifier.widthIn(max = 620.dp),
+                shape = RoundedCornerShape(Radius.lg, Radius.lg, Radius.xs, Radius.lg),
+                border = BorderStroke(Stroke.hairline, Outline),
+                modifier = Modifier.widthIn(max = 560.dp),
             ) {
                 SelectionContainer {
                     Text(
                         text = message.content,
+                        style = MaterialTheme.typography.bodyLarge,
                         color = TextPrimary,
-                        fontSize = 14.5.sp,
-                        lineHeight = 22.sp,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md),
                     )
                 }
             }
@@ -453,9 +450,8 @@ private fun MessageRow(
                 if (streaming) {
                     Text(
                         text = "thinking...",
+                        style = MaterialTheme.typography.labelMedium,
                         color = TextMuted,
-                        fontSize = 12.5.sp,
-                        fontFamily = FontFamily.Monospace,
                     )
                 }
             } else {
@@ -474,39 +470,36 @@ private fun MessageRow(
                         MarkdownText(message.content, Modifier.fillMaxWidth())
                     }
                     if (streaming && message.content.isNotBlank()) {
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(Spacing.xxs))
                         Text(
                             text = "▍",
+                            style = MaterialTheme.typography.labelMedium,
                             color = Accent,
-                            fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
                         )
                     } else if (!streaming && message.content.isNotBlank()) {
-                        Spacer(Modifier.height(6.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Spacer(Modifier.height(Spacing.xs))
+                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                             Text(
                                 text = if (copied) "copied" else "copy",
-                                color = if (copied) Accent else TextMuted.copy(alpha = 0.75f),
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (copied) Accent else TextSubtle,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(5.dp))
+                                    .clip(RoundedCornerShape(Radius.xs))
                                     .clickable {
                                         clipboard.setText(AnnotatedString(message.content))
                                         copied = true
                                     }
-                                    .padding(horizontal = 5.dp, vertical = 2.dp),
+                                    .padding(horizontal = Spacing.xs, vertical = Spacing.xxs),
                             )
                             if (canRegenerate) {
                                 Text(
                                     text = "regenerate",
-                                    color = TextMuted.copy(alpha = 0.75f),
-                                    fontSize = 11.sp,
-                                    fontFamily = FontFamily.Monospace,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextSubtle,
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(5.dp))
+                                        .clip(RoundedCornerShape(Radius.xs))
                                         .clickable(onClick = onRegenerate)
-                                        .padding(horizontal = 5.dp, vertical = 2.dp),
+                                        .padding(horizontal = Spacing.xs, vertical = Spacing.xxs),
                                 )
                             }
                         }
@@ -528,7 +521,7 @@ private fun ToolCard(message: ChatMessage) {
     val clipboard = LocalClipboardManager.current
     val name = message.toolName ?: "tool"
     val headerLabel = message.toolSummary.ifBlank { name }
-    val accent = if (message.isError) Danger else Accent
+    val indicator = if (message.isError) Danger else Accent
     val summary = message.content.lineSequence().firstOrNull().orEmpty().take(120)
 
     LaunchedEffect(copied) {
@@ -539,66 +532,60 @@ private fun ToolCard(message: ChatMessage) {
     }
 
     Surface(
-        color = if (message.isError) Color(0xFF241315) else Surface,
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, if (message.isError) Danger.copy(alpha = 0.35f) else Outline),
+        color = if (message.isError) DangerSurface else Surface,
+        shape = RoundedCornerShape(Radius.sm),
+        border = BorderStroke(Stroke.hairline, if (message.isError) Danger.copy(alpha = 0.3f) else Outline),
         modifier = Modifier.fillMaxWidth(),
         onClick = { expanded = !expanded },
     ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
+        Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(5.dp).clip(CircleShape).background(indicator))
+                Spacer(Modifier.width(Spacing.sm))
                 Text(
                     text = headerLabel,
-                    color = accent,
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (message.isError) Danger else TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(Spacing.md))
                 if (expanded) {
                     Text(
                         text = if (copied) "copied" else "copy",
+                        style = MaterialTheme.typography.labelSmall,
                         color = if (copied) Accent else TextMuted,
-                        fontSize = 10.5.sp,
-                        fontFamily = FontFamily.Monospace,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(RoundedCornerShape(Radius.xs))
                             .clickable {
                                 clipboard.setText(AnnotatedString(message.content))
                                 copied = true
                             }
-                            .padding(horizontal = 4.dp, vertical = 1.dp),
+                            .padding(horizontal = Spacing.xs, vertical = 1.dp),
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(Spacing.sm))
                 }
                 Text(
                     text = if (expanded) "hide" else "show",
+                    style = MaterialTheme.typography.labelSmall,
                     color = TextMuted,
-                    fontSize = 10.5.sp,
-                    fontFamily = FontFamily.Monospace,
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(Spacing.sm))
                 Text(
-                    text = "${message.content.length} chars",
-                    color = TextMuted.copy(alpha = 0.7f),
-                    fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace,
+                    text = "${message.content.length}c",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSubtle,
                 )
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(Spacing.xs))
             SelectionContainer {
                 Text(
                     text = if (expanded) message.content else summary,
+                    style = CodeTypography.codeSmall,
                     color = if (message.isError) Danger.copy(alpha = 0.9f) else TextMuted,
-                    fontSize = 11.5.sp,
-                    fontFamily = FontFamily.Monospace,
-                    lineHeight = 17.sp,
                     maxLines = if (expanded) 200 else 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clip(RoundedCornerShape(6.dp)),
                 )
             }
         }
@@ -609,38 +596,35 @@ private fun ToolCard(message: ChatMessage) {
 private fun ApprovalCard(approval: PendingApproval, controller: ChatController) {
     Surface(
         color = SurfaceRaised,
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, Accent.copy(alpha = 0.45f)),
+        shape = RoundedCornerShape(Radius.md),
+        border = BorderStroke(Stroke.hairline, Accent.copy(alpha = 0.45f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(horizontal = 13.dp, vertical = 11.dp)) {
+        Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = approval.title,
+                        text = approval.title.uppercase(),
+                        style = MaterialTheme.typography.labelSmall,
                         color = Accent,
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace,
-                        letterSpacing = 0.6.sp,
                     )
-                    Spacer(Modifier.height(3.dp))
+                    Spacer(Modifier.height(Spacing.xxs))
                     Text(
                         text = approval.detail,
+                        style = CodeTypography.codeSmall,
                         color = TextPrimary,
-                        fontSize = 12.5.sp,
-                        fontFamily = FontFamily.Monospace,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(Spacing.md))
                 PillButton(label = "deny", onClick = { controller.resolveApproval(false) })
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(Spacing.sm))
                 PillButton(
                     label = "approve turn",
                     onClick = { controller.resolveApproval(approved = true, approveTurn = true) },
                 )
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(Spacing.sm))
                 PillButton(
                     label = "approve",
                     onClick = { controller.resolveApproval(approved = true, approveTurn = false) },
@@ -649,16 +633,16 @@ private fun ApprovalCard(approval: PendingApproval, controller: ChatController) 
             }
 
             if (approval.preview.isNotBlank()) {
-                Spacer(Modifier.height(8.dp))
-                val previewShape = RoundedCornerShape(8.dp)
+                Spacer(Modifier.height(Spacing.md))
+                val previewShape = RoundedCornerShape(Radius.sm)
                 Box(
                     Modifier
                         .fillMaxWidth()
                         .clip(previewShape)
                         .background(CodeBg)
-                        .border(1.dp, Outline, previewShape)
+                        .border(Stroke.hairline, OutlineSubtle, previewShape)
                         .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                        .padding(horizontal = Spacing.md, vertical = Spacing.sm)
                 ) {
                     Column {
                         approval.preview.lines().forEach { line ->
@@ -669,10 +653,8 @@ private fun ApprovalCard(approval: PendingApproval, controller: ChatController) 
                             }
                             Text(
                                 text = line,
+                                style = CodeTypography.codeSmall,
                                 color = lineColor,
-                                fontSize = 11.5.sp,
-                                fontFamily = FontFamily.Monospace,
-                                lineHeight = 16.sp,
                                 softWrap = false,
                             )
                         }
@@ -693,58 +675,52 @@ private fun ErrorBanner(
     onDismiss: () -> Unit,
 ) {
     Surface(
-        color = Color(0xFF241315),
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, Danger.copy(alpha = 0.4f)),
+        color = DangerSurface,
+        shape = RoundedCornerShape(Radius.sm),
+        border = BorderStroke(Stroke.hairline, Danger.copy(alpha = 0.35f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+            Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = message,
+                style = MaterialTheme.typography.bodySmall,
                 color = Danger,
-                fontSize = 12.sp,
-                lineHeight = 17.sp,
                 modifier = Modifier.weight(1f),
             )
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(Spacing.md))
             if (showSettings) {
                 Text(
                     text = "settings",
+                    style = MaterialTheme.typography.labelMedium,
                     color = Accent,
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(Radius.xs))
                         .clickable(onClick = onOpenSettings)
-                        .padding(horizontal = 6.dp, vertical = 3.dp),
+                        .padding(horizontal = Spacing.sm, vertical = Spacing.xxs),
                 )
-                Spacer(Modifier.width(4.dp))
             }
             if (showRetry) {
                 Text(
                     text = "retry",
+                    style = MaterialTheme.typography.labelMedium,
                     color = Accent,
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(Radius.xs))
                         .clickable(onClick = onRetry)
-                        .padding(horizontal = 6.dp, vertical = 3.dp),
+                        .padding(horizontal = Spacing.sm, vertical = Spacing.xxs),
                 )
-                Spacer(Modifier.width(4.dp))
             }
             Text(
                 text = "dismiss",
+                style = MaterialTheme.typography.labelMedium,
                 color = Danger,
-                fontSize = 11.sp,
-                fontFamily = FontFamily.Monospace,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(Radius.xs))
                     .clickable(onClick = onDismiss)
-                    .padding(horizontal = 6.dp, vertical = 3.dp),
+                    .padding(horizontal = Spacing.sm, vertical = Spacing.xxs),
             )
         }
     }
