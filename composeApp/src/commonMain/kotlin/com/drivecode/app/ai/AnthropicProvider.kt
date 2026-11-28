@@ -22,7 +22,11 @@ class AnthropicProvider(
 
     private val endpoint: String = run {
         val trimmed = baseUrl.trim().trimEnd('/').ifEmpty { "https://api.anthropic.com" }
-        if (trimmed.endsWith("/messages")) trimmed else "$trimmed/v1/messages"
+        when {
+            trimmed.endsWith("/messages") -> trimmed
+            trimmed.endsWith("/v1") -> "$trimmed/messages"
+            else -> "$trimmed/v1/messages"
+        }
     }
 
     override fun stream(request: LlmRequest): Flow<LlmEvent> = flow {

@@ -10,7 +10,7 @@ Keys are entered in the app under Settings and stored on the device. Nothing is 
 
 | Provider | Endpoint | Notes |
 | --- | --- | --- |
-| OpenAI | any OpenAI-compatible base URL, e.g. `https://api.openai.com/v1` | also works for OpenRouter, Groq, LM Studio, Ollama `/v1` |
+| OpenAI | any OpenAI-compatible base URL, e.g. `https://api.openai.com/v1` | also works for OpenRouter, Groq, LM Studio, Ollama `/v1` (API key optional on localhost) |
 | Gemini | `https://generativelanguage.googleapis.com` | sent as `x-goog-api-key` |
 | Anthropic | `https://api.anthropic.com` | native messages API |
 
@@ -20,11 +20,11 @@ Responses stream over SSE. Tool calls are parsed per provider so the agent loop 
 
 Settings → toggle "Agent tools" and pick a workspace folder. Available tools:
 
-- `list_files` and `read_file` run automatically.
-- `write_file` and `run_command` wait for your approval in the chat, each call shown with its arguments.
-- Paths are jailed to the workspace folder, skipped folders are ignored, and commands time out after 180s with capped output.
+- `list_files`, `search_files`, and line-numbered `read_file` run automatically.
+- `edit_file`, `write_file`, and `run_command` show a preview and wait for your approval in the chat (per call or for the rest of the turn).
+- Paths are jailed to the workspace folder, skipped folders and binary files are ignored, and commands time out after 180s with capped output.
 
-The loop stops after `maxSteps` (default 12) tool turns. Android builds the chat only and shows "desktop only" where the tools would be.
+The loop stops after `maxSteps` (default 12, configurable 1–30 in Settings) tool turns. Android builds the chat only and shows "desktop only" where the tools would be.
 
 ## Requirements
 

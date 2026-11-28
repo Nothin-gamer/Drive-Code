@@ -22,6 +22,7 @@ data class ChatMessage(
     val toolCalls: List<ToolCall> = emptyList(),
     val toolCallId: String? = null,
     val toolName: String? = null,
+    val toolSummary: String = "",
     val isError: Boolean = false,
     val createdAt: Long = 0L
 )
@@ -58,9 +59,23 @@ enum class ProviderKind {
 
     val keyHint: String
         get() = when (this) {
-            OPENAI -> "sk-..."
+            OPENAI -> "sk-... (optional for localhost)"
             GEMINI -> "AIza..."
             ANTHROPIC -> "sk-ant-..."
+        }
+
+    val defaultBaseUrl: String
+        get() = when (this) {
+            OPENAI -> "https://api.openai.com/v1"
+            GEMINI -> "https://generativelanguage.googleapis.com/v1beta"
+            ANTHROPIC -> "https://api.anthropic.com"
+        }
+
+    val modelPresets: List<String>
+        get() = when (this) {
+            OPENAI -> listOf("gpt-4.1", "gpt-4o-mini", "o4-mini", "qwen2.5-coder")
+            GEMINI -> listOf("gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash")
+            ANTHROPIC -> listOf("claude-sonnet-4-5", "claude-haiku-4-5", "claude-opus-4-1")
         }
 }
 
@@ -107,8 +122,8 @@ Your job is to help the user design, write, debug and explain code. Follow these
 - When you cannot verify something (a runtime behaviour, a UI render), say so plainly instead of claiming it works.
 - Point out security, validation and error-handling gaps when they matter.
 
-You have tools to inspect the user's project on desktop: list_files, read_file, write_file, run_command.
-Read before you write. Keep edits minimal and explain what changed. Every write or command needs the user's approval.
+You have tools to inspect and edit the user's project on desktop: list_files, search_files, read_file, edit_file, write_file, run_command.
+Read or search before you write. Prefer edit_file for surgical changes to existing files instead of rewriting the whole file with write_file. Keep edits minimal and explain what changed. Every write, edit, or command needs the user's approval.
 """.trimIndent()
 
 fun newId(prefix: String = "id"): String =
@@ -118,4 +133,14 @@ fun summarizeTitle(text: String): String {
     val clean = text.replace(Regex("\\s+"), " ").trim()
     if (clean.isEmpty()) return "New chat"
     return if (clean.length <= 52) clean else clean.take(52).trimEnd() + "..."
+}
+
+fun isLocalBaseUrl(url: String): Boolean {
+    val lower = url.trim().lowercase()
+    return lower.startsWith("http://localhost") ||
+        lower.startsWith("http://127.0.0.1") ||
+        lower.startsWith("http://0.0.0.0") ||
+        lower.startsWith("http://[::1]") ||
+        lower.startsWith("https://localhost") ||
+        lower.startsWith("https://127.0.0.1")
 }

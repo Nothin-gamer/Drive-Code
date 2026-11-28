@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -21,9 +22,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,6 +39,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import com.drivecode.app.chat.ChatController
 import com.drivecode.app.chat.ChatUiState
 import com.drivecode.app.model.Conversation
+import com.drivecode.app.model.Role
 import com.drivecode.app.platform.openDirectoryPicker
 import com.drivecode.app.platform.platformLabel
 import com.drivecode.app.platform.supportsAgentTools
@@ -64,87 +76,119 @@ fun DriveCodeApp(controller: ChatController = remember { ChatController() }) {
     }
 
     DriveCodeTheme {
-        Box(Modifier.fillMaxSize()) {
-        BoxWithConstraints(
+        Box(
             Modifier
                 .fillMaxSize()
-                .background(Bg)
-                .systemBarsPadding()
+                .onPreviewKeyEvent { event ->
+                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    val mod = event.isCtrlPressed || event.isMetaPressed
+                    when {
+                        event.key == Key.Escape && showSettings -> {
+                            showSettings = false
+                            true
+                        }
+
+                        event.key == Key.Escape && showChats -> {
+                            showChats = false
+                            true
+                        }
+
+                        mod && event.key == Key.N -> {
+                            controller.newChat()
+                            true
+                        }
+
+                        mod && event.key == Key.Comma -> {
+                            showSettings = !showSettings
+                            true
+                        }
+
+                        else -> false
+                    }
+                }
         ) {
-            val wide = maxWidth >= 900.dp
+            BoxWithConstraints(
+                Modifier
+                    .fillMaxSize()
+                    .background(Bg)
+                    .systemBarsPadding()
+            ) {
+                val wide = maxWidth >= 900.dp
 
-            Row(Modifier.fillMaxSize()) {
-                if (wide) {
-                    ChatListPanel(
-                        state = state,
-                        controller = controller,
-                        modifier = Modifier.width(266.dp).fillMaxHeight(),
-                    )
-                    Box(Modifier.width(1.dp).fillMaxHeight().background(Outline))
+                Row(Modifier.fillMaxSize()) {
+                    if (wide) {
+                        ChatListPanel(
+                            state = state,
+                            controller = controller,
+                            modifier = Modifier.width(266.dp).fillMaxHeight(),
+                        )
+                        Box(Modifier.width(1.dp).fillMaxHeight().background(Outline))
+                    }
+
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        TopBar(
+                            state = state,
+                            compact = !wide,
+                            onOpenChats = { showChats = true },
+                            onNewChat = controller::newChat,
+                            onOpenSettings = { showSettings = true },
+                            onPickFolder = ::pickFolder,
+                        )
+                        ChatPane(
+                            state = state,
+                            controller = controller,
+                            onOpenSettings = { showSettings = true },
+                            onPickFolder = ::pickFolder,
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                        )
+                    }
                 }
 
-                Column(Modifier.weight(1f).fillMaxHeight()) {
-                    TopBar(
-                        state = state,
-                        compact = !wide,
-                        onOpenChats = { showChats = true },
-                        onNewChat = controller::newChat,
-                        onOpenSettings = { showSettings = true },
-                        onPickFolder = ::pickFolder,
+                if (!wide && showChats) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.6f))
+                            .clickable { showChats = false }
                     )
-                    ChatPane(
-                        state = state,
-                        controller = controller,
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                    )
+                    Surface(
+                        color = Surface,
+                        modifier = Modifier.widthIn(max = 300.dp).fillMaxHeight().imePadding(),
+                    ) {
+                        ChatListPanel(
+                            state = state,
+                            controller = controller,
+                            modifier = Modifier.fillMaxHeight(),
+                            onNavigate = { showChats = false },
+                        )
+                    }
                 }
             }
 
-            if (!wide && showChats) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.6f))
-                        .clickable { showChats = false }
-                )
-                Surface(
-                    color = Surface,
-                    modifier = Modifier.widthIn(max = 300.dp).fillMaxHeight().imePadding(),
-                ) {
-                    ChatListPanel(
+            if (showSettings) {
+                Box(Modifier.fillMaxSize().imePadding()) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.68f))
+                            .clickable { showSettings = false }
+                    )
+                    SettingsPanel(
                         state = state,
-                        controller = controller,
-                        modifier = Modifier.fillMaxHeight(),
-                        onNavigate = { showChats = false },
+                        onDismiss = { showSettings = false },
+                        onSave = { updated ->
+                            controller.updateSettings(updated)
+                            showSettings = false
+                        },
+                        onPickFolder = { initial -> openDirectoryPicker(initial) },
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .fillMaxWidth(0.94f)
+                            .widthIn(max = 660.dp)
+                            .fillMaxHeight(0.92f),
                     )
                 }
             }
-        }
-
-        if (showSettings) {
-            Box(Modifier.fillMaxSize().imePadding()) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.68f))
-                        .clickable { showSettings = false }
-                )
-                SettingsPanel(
-                    state = state,
-                    onDismiss = { showSettings = false },
-                    onSave = { updated ->
-                        controller.updateSettings(updated)
-                        showSettings = false
-                    },
-                    onPickFolder = ::pickFolder,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .fillMaxWidth(0.94f)
-                        .widthIn(max = 660.dp)
-                        .fillMaxHeight(0.92f),
-                )
-            }
-        }
         }
     }
 }
@@ -234,7 +278,13 @@ private fun TopBar(
                 Spacer(Modifier.width(12.dp))
             }
 
-            Column(Modifier.widthIn(max = 260.dp)) {
+            Column(
+                Modifier
+                    .widthIn(max = 260.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onOpenSettings)
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+            ) {
                 Text(
                     text = state.settings.provider.label,
                     color = TextPrimary,
@@ -263,20 +313,31 @@ private fun TopBar(
                         ?.substringAfterLast('/')
                         ?.substringAfterLast('\\')
                 }
-                Text(
-                    text = if (folderName.isNullOrBlank()) "no folder" else folderName,
-                    color = if (state.toolsAvailable) TextPrimary else TextMuted,
-                    fontSize = 11.5.sp,
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .widthIn(max = 150.dp)
+                        .widthIn(max = 170.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .clickable(onClick = onPickFolder)
                         .padding(horizontal = 8.dp, vertical = 6.dp),
-                )
-                Spacer(Modifier.width(8.dp))
+                ) {
+                    Box(
+                        Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(if (state.toolsAvailable) Accent else TextMuted.copy(alpha = 0.45f))
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (folderName.isNullOrBlank()) "no folder" else folderName,
+                        color = if (state.toolsAvailable) TextPrimary else TextMuted,
+                        fontSize = 11.5.sp,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.width(6.dp))
             }
 
             Text(
@@ -309,6 +370,19 @@ fun ChatListPanel(
     modifier: Modifier = Modifier,
     onNavigate: () -> Unit = {},
 ) {
+    var search by remember { mutableStateOf("") }
+    val filtered = remember(state.conversations, search) {
+        val q = search.trim()
+        if (q.isEmpty()) {
+            state.conversations
+        } else {
+            state.conversations.filter { chat ->
+                chat.title.contains(q, ignoreCase = true) ||
+                    chat.messages.any { it.role != Role.TOOL && it.content.contains(q, ignoreCase = true) }
+            }
+        }
+    }
+
     Column(modifier.background(Surface)) {
         Row(
             Modifier
@@ -326,7 +400,7 @@ fun ChatListPanel(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = "coding agent",
+                    text = "coding workspace",
                     color = TextMuted,
                     fontSize = 10.5.sp,
                     fontFamily = FontFamily.Monospace,
@@ -346,7 +420,51 @@ fun ChatListPanel(
             )
         }
 
-        Spacer(Modifier.height(18.dp))
+        if (state.conversations.size >= 2) {
+            Spacer(Modifier.height(10.dp))
+            Surface(
+                color = SurfaceRaised,
+                shape = RoundedCornerShape(9.dp),
+                border = BorderStroke(1.dp, Outline),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.weight(1f)) {
+                        if (search.isEmpty()) {
+                            Text(
+                                text = "Search chats...",
+                                color = TextMuted.copy(alpha = 0.65f),
+                                fontSize = 12.sp,
+                            )
+                        }
+                        BasicTextField(
+                            value = search,
+                            onValueChange = { search = it },
+                            singleLine = true,
+                            textStyle = TextStyle(color = TextPrimary, fontSize = 12.sp),
+                            cursorBrush = SolidColor(Accent),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    if (search.isNotEmpty()) {
+                        Text(
+                            text = "×",
+                            color = TextMuted,
+                            fontSize = 13.sp,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .clickable { search = "" }
+                                .padding(horizontal = 4.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
         Text(
             text = "CHATS",
             color = TextMuted,
@@ -356,9 +474,9 @@ fun ChatListPanel(
             modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
         )
 
-        if (state.conversations.isEmpty()) {
+        if (filtered.isEmpty()) {
             Text(
-                text = "No chats yet.",
+                text = if (state.conversations.isEmpty()) "No chats yet." else "No matching chats.",
                 color = TextMuted,
                 fontSize = 12.5.sp,
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
@@ -367,13 +485,13 @@ fun ChatListPanel(
         } else {
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                contentPadding = PaddingValues(
                     horizontal = 10.dp,
                     vertical = 4.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                items(state.conversations, key = { it.id }) { conversation ->
+                items(filtered, key = { it.id }) { conversation ->
                     ConversationRow(
                         conversation = conversation,
                         selected = conversation.id == state.activeId,
@@ -431,7 +549,7 @@ private fun ConversationRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "${conversation.messages.count { it.role != com.drivecode.app.model.Role.TOOL }} messages",
+                    text = "${conversation.messages.count { it.role != Role.TOOL }} messages",
                     color = TextMuted,
                     fontSize = 10.5.sp,
                 )

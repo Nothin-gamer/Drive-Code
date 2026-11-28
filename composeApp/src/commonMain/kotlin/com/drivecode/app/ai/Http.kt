@@ -23,8 +23,23 @@ internal val httpClient: HttpClient by lazy { createHttpClient() }
 internal suspend fun ensureSuccess(response: HttpResponse) {
     if (response.status.isSuccess()) return
     val body = runCatching { response.bodyAsText() }.getOrDefault("")
-    val detail = body.take(700).ifBlank { response.status.description }
+    val parsed = extractErrorMessage(body)
+    val detail = parsed ?: body.take(700).ifBlank { response.status.description }
     throw ProviderException("HTTP ${response.status.value}: $detail")
+}
+
+private fun extractErrorMessage(body: String): String? {
+    val root = runCatching {
+        Json.parseToJsonElement(body) as? kotlinx.serialization.json.JsonObject
+    }.getOrNull() ?: return null
+    val err = root["error"]
+    if (err is kotlinx.serialization.json.JsonObject) {
+        err.string("message")?.takeIf { it.isNotBlank() }?.let { return it }
+    }
+    if (err is kotlinx.serialization.json.JsonPrimitive && err.isString && err.content.isNotBlank()) {
+        return err.content
+    }
+    return root.string("message")?.takeIf { it.isNotBlank() }
 }
 
 /** Yields each `data:` payload of a server-sent-event stream. */

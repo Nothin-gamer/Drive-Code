@@ -21,6 +21,12 @@ private class DesktopToolRunner(override val root: String) : ToolRunner {
         "build", "dist", "out", "target", "__pycache__", ".next", ".kotlin",
     )
 
+    private val binaryExtensions = setOf(
+        "png", "jpg", "jpeg", "gif", "webp", "ico", "bmp", "pdf", "zip",
+        "jar", "war", "apk", "aab", "exe", "dll", "so", "dylib", "class",
+        "mp3", "mp4", "wav", "mov", "ttf", "otf", "woff", "woff2",
+    )
+
     private fun resolve(path: String): File {
         val cleaned = path.trim()
         val candidate = when {
@@ -36,7 +42,7 @@ private class DesktopToolRunner(override val root: String) : ToolRunner {
     }
 
     private fun relative(file: File): String =
-        file.relativeToOrSelf(rootDir).path.ifEmpty { "." }
+        file.relativeToOrSelf(rootDir).path.replace('\\', '/').ifEmpty { "." }
 
     override suspend fun listFiles(path: String): ToolResult = withContext(Dispatchers.IO) {
         val start = resolve(path)
@@ -64,10 +70,80 @@ private class DesktopToolRunner(override val root: String) : ToolRunner {
         }
 
         walk(start, "", 0)
+        if (count >= 500) builder.append("...(capped at 500 entries)\n")
         ToolResult(builder.toString().ifBlank { "(empty folder)" })
     }
 
-    override suspend fun readFile(path: String): ToolResult = withContext(Dispatchers.IO) {
+    override suspend fun searchFiles(
+        query: String,
+        path: String,
+        caseSensitive: Boolean,
+        fileExtension: String?,
+    ): ToolResult = withContext(Dispatchers.IO) {
+        if (query.isEmpty()) return@withContext ToolResult("Query cannot be empty.", true)
+        val start = resolve(path)
+        if (!start.exists()) return@withContext ToolResult("Path not found: $path", true)
+
+        val extFilter = fileExtension?.trim()?.trimStart('.')?.lowercase()
+        val matches = StringBuilder()
+        var matchCount = 0
+        var filesSearched = 0
+        val maxMatches = 120
+
+        fun searchFile(file: File) {
+            if (matchCount >= maxMatches) return
+            if (!file.isFile || file.length() > 1_500_000) return
+            val ext = file.extension.lowercase()
+            if (ext in binaryExtensions) return
+            if (extFilter != null && ext != extFilter) return
+
+            val text = runCatching { file.readText() }.getOrNull() ?: return
+            if (text.contains('\u0000')) return
+            filesSearched++
+
+            val rel = relative(file)
+            var lineNo = 0
+            text.lineSequence().forEach { line ->
+                lineNo++
+                if (matchCount >= maxMatches) return@forEach
+                if (line.contains(query, ignoreCase = !caseSensitive)) {
+                    val snippet = line.trim().take(180)
+                    matches.append(rel).append(':').append(lineNo).append(": ").append(snippet).append('\n')
+                    matchCount++
+                }
+            }
+        }
+
+        fun walk(dir: File, depth: Int) {
+            if (matchCount >= maxMatches || depth > 12) return
+            val children = dir.listFiles()
+                ?.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))
+                ?: return
+            for (child in children) {
+                if (matchCount >= maxMatches) return
+                if (child.isDirectory) {
+                    if (child.name !in skippedFolders) walk(child, depth + 1)
+                } else {
+                    searchFile(child)
+                }
+            }
+        }
+
+        if (start.isFile) searchFile(start) else walk(start, 0)
+
+        if (matchCount == 0) {
+            ToolResult("No matches for \"$query\" across $filesSearched files.")
+        } else {
+            val footer = if (matchCount >= maxMatches) "\n...(capped at $maxMatches matches)" else ""
+            ToolResult("Found $matchCount matches across $filesSearched files:\n" + matches.toString().trimEnd() + footer)
+        }
+    }
+
+    override suspend fun readFile(
+        path: String,
+        startLine: Int?,
+        endLine: Int?,
+    ): ToolResult = withContext(Dispatchers.IO) {
         val file = resolve(path)
         when {
             !file.exists() -> ToolResult("File not found: $path", true)
@@ -77,15 +153,87 @@ private class DesktopToolRunner(override val root: String) : ToolRunner {
                 val text = file.readText()
                 when {
                     text.contains('\u0000') -> ToolResult("Binary file, not shown: $path", true)
-                    text.length > 300_000 -> ToolResult(
-                        text.take(300_000) + "\n...(truncated at 300000 chars)",
-                    )
-
                     text.isEmpty() -> ToolResult("(empty file)")
-                    else -> ToolResult(text)
+                    else -> {
+                        val lines = text.lines()
+                        val total = lines.size
+                        val from = (startLine ?: 1).coerceIn(1, total)
+                        val to = (endLine ?: (from + 399)).coerceIn(from, total)
+                        val pad = to.toString().length.coerceAtLeast(3)
+                        val body = buildString {
+                            append("${relative(file)} (lines $from-$to of $total)\n")
+                            for (idx in from..to) {
+                                append(idx.toString().padStart(pad)).append(" | ").append(lines[idx - 1]).append('\n')
+                            }
+                            if (to < total) {
+                                append("...(${total - to} more lines; pass start_line=${to + 1} to read further)")
+                            }
+                        }
+                        if (body.length > 200_000) {
+                            ToolResult(body.take(200_000) + "\n...(truncated at 200000 chars)")
+                        } else {
+                            ToolResult(body.trimEnd())
+                        }
+                    }
                 }
             }
         }
+    }
+
+    override suspend fun editFile(
+        path: String,
+        oldText: String,
+        newText: String,
+        replaceAll: Boolean,
+    ): ToolResult = withContext(Dispatchers.IO) {
+        val file = resolve(path)
+        if (!file.exists()) return@withContext ToolResult("File not found: $path", true)
+        if (file.isDirectory) return@withContext ToolResult("$path is a folder", true)
+        if (oldText.isEmpty()) return@withContext ToolResult("old_text cannot be empty.", true)
+
+        val original = file.readText()
+        if (original.contains('\u0000')) {
+            return@withContext ToolResult("Binary file cannot be edited: $path", true)
+        }
+
+        // Normalize CRLF if file uses CRLF and oldText uses LF
+        val usesCrlf = original.contains("\r\n")
+        val normalizedOriginal = if (usesCrlf) original.replace("\r\n", "\n") else original
+        val normalizedOld = oldText.replace("\r\n", "\n")
+        val normalizedNew = newText.replace("\r\n", "\n")
+
+        var count = 0
+        var searchFrom = 0
+        while (true) {
+            val found = normalizedOriginal.indexOf(normalizedOld, searchFrom)
+            if (found < 0) break
+            count++
+            searchFrom = found + normalizedOld.length
+        }
+
+        if (count == 0) {
+            return@withContext ToolResult(
+                "old_text was not found in ${relative(file)}. Read the file again to match exact text.",
+                true,
+            )
+        }
+        if (count > 1 && !replaceAll) {
+            return@withContext ToolResult(
+                "old_text matched $count times in ${relative(file)}. Provide more surrounding context or set replace_all=true.",
+                true,
+            )
+        }
+
+        val updatedNormalized = if (replaceAll) {
+            normalizedOriginal.replace(normalizedOld, normalizedNew)
+        } else {
+            val idx = normalizedOriginal.indexOf(normalizedOld)
+            normalizedOriginal.substring(0, idx) + normalizedNew + normalizedOriginal.substring(idx + normalizedOld.length)
+        }
+        val finalContent = if (usesCrlf) updatedNormalized.replace("\n", "\r\n") else updatedNormalized
+        file.writeText(finalContent)
+        val replaced = if (replaceAll) count else 1
+        ToolResult("Edited ${relative(file)} ($replaced replacement${if (replaced == 1) "" else "s"})")
     }
 
     override suspend fun writeFile(path: String, content: String): ToolResult = withContext(Dispatchers.IO) {

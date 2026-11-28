@@ -3,7 +3,6 @@ package com.drivecode.app.ai
 import com.drivecode.app.model.Role
 import com.drivecode.app.model.ToolCall
 import com.drivecode.app.model.newId
-import com.drivecode.app.util.AppJson
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.JsonArray
@@ -62,7 +61,9 @@ class OpenAiProvider(
         streamSse(endpoint, payload, headers) { data ->
             if (data == "[DONE]") return@streamSse
             val chunk = parseSseJson(data) ?: return@streamSse
-            chunk["error"]?.let { throw ProviderException(errorMessage(it.toString())) }
+            chunk["error"]?.let { err ->
+                throw ProviderException(errorMessage(err))
+            }
             val choice = chunk["choices"]?.let { runCatching { it.jsonArray.firstOrNull() }.getOrNull() }
                 ?.jsonObject ?: return@streamSse
 
@@ -147,10 +148,12 @@ class OpenAiProvider(
         }
     }
 
-    private fun errorMessage(raw: String): String =
-        runCatching {
-            AppJson.parseToJsonElement(raw).jsonObject["error"]?.jsonObject?.string("message")
-        }.getOrNull() ?: raw.take(400)
+    private fun errorMessage(element: kotlinx.serialization.json.JsonElement): String {
+        val obj = runCatching { element.jsonObject }.getOrNull()
+        val msg = obj?.string("message")
+            ?: obj?.get("error")?.let { runCatching { it.jsonObject.string("message") }.getOrNull() }
+        return msg?.takeIf { it.isNotBlank() } ?: element.toString().take(400)
+    }
 }
 
 private class OpenAiCallAccumulator {

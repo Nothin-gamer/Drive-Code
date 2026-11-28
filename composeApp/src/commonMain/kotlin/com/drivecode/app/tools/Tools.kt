@@ -3,9 +3,13 @@ package com.drivecode.app.tools
 import com.drivecode.app.ai.ToolSpec
 import com.drivecode.app.model.ToolCall
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 
@@ -16,7 +20,21 @@ interface ToolRunner {
     val root: String
 
     suspend fun listFiles(path: String): ToolResult
-    suspend fun readFile(path: String): ToolResult
+    suspend fun searchFiles(
+        query: String,
+        path: String = ".",
+        caseSensitive: Boolean = false,
+        fileExtension: String? = null,
+    ): ToolResult
+
+    suspend fun readFile(path: String, startLine: Int? = null, endLine: Int? = null): ToolResult
+    suspend fun editFile(
+        path: String,
+        oldText: String,
+        newText: String,
+        replaceAll: Boolean = false,
+    ): ToolResult
+
     suspend fun writeFile(path: String, content: String): ToolResult
     suspend fun runCommand(command: String): ToolResult
 }
@@ -27,7 +45,9 @@ expect fun createToolRunner(workspace: String): ToolRunner?
 object Tools {
 
     const val LIST_FILES = "list_files"
+    const val SEARCH_FILES = "search_files"
     const val READ_FILE = "read_file"
+    const val EDIT_FILE = "edit_file"
     const val WRITE_FILE = "write_file"
     const val RUN_COMMAND = "run_command"
 
@@ -52,14 +72,72 @@ object Tools {
             ),
         ),
         ToolSpec(
+            name = SEARCH_FILES,
+            description = "Search for literal text across text files in the project. Returns matching file paths and line numbers.",
+            parameters = schema(
+                required = listOf("query"),
+                properties = buildJsonObject {
+                    put("query", buildJsonObject {
+                        put("type", "string")
+                        put("description", "Literal text to search for.")
+                    })
+                    put("path", buildJsonObject {
+                        put("type", "string")
+                        put("description", "Optional subfolder relative to project root. Defaults to root.")
+                    })
+                    put("case_sensitive", buildJsonObject {
+                        put("type", "boolean")
+                        put("description", "Whether the match is case-sensitive. Defaults to false.")
+                    })
+                    put("file_extension", buildJsonObject {
+                        put("type", "string")
+                        put("description", "Optional extension filter without dot, e.g. kt, ts, py.")
+                    })
+                },
+            ),
+        ),
+        ToolSpec(
             name = READ_FILE,
-            description = "Read a UTF-8 text file from the project. Read before editing.",
+            description = "Read a UTF-8 text file from the project with line numbers. Optional start_line/end_line (1-based) to read a slice.",
             parameters = schema(
                 required = listOf("path"),
                 properties = buildJsonObject {
                     put("path", buildJsonObject {
                         put("type", "string")
                         put("description", "File path relative to the project root.")
+                    })
+                    put("start_line", buildJsonObject {
+                        put("type", "integer")
+                        put("description", "Optional 1-based starting line number.")
+                    })
+                    put("end_line", buildJsonObject {
+                        put("type", "integer")
+                        put("description", "Optional 1-based ending line number (inclusive).")
+                    })
+                },
+            ),
+        ),
+        ToolSpec(
+            name = EDIT_FILE,
+            description = "Replace exact text inside an existing file. Prefer this over write_file for targeted edits. Needs user approval.",
+            parameters = schema(
+                required = listOf("path", "old_text", "new_text"),
+                properties = buildJsonObject {
+                    put("path", buildJsonObject {
+                        put("type", "string")
+                        put("description", "File path relative to the project root.")
+                    })
+                    put("old_text", buildJsonObject {
+                        put("type", "string")
+                        put("description", "Exact existing text to replace. Must match uniquely unless replace_all is true.")
+                    })
+                    put("new_text", buildJsonObject {
+                        put("type", "string")
+                        put("description", "Replacement text.")
+                    })
+                    put("replace_all", buildJsonObject {
+                        put("type", "boolean")
+                        put("description", "Replace every occurrence instead of requiring a single match. Defaults to false.")
                     })
                 },
             ),
@@ -96,14 +174,45 @@ object Tools {
         ),
     )
 
-    fun requiresApproval(name: String): Boolean = name == WRITE_FILE || name == RUN_COMMAND
+    val names: Set<String> = specs.mapTo(LinkedHashSet()) { it.name }
 
-    /** One-line description for the approval card. */
+    fun requiresApproval(name: String): Boolean =
+        name == WRITE_FILE || name == EDIT_FILE || name == RUN_COMMAND
+
+    fun approvalTitle(name: String): String = when (name) {
+        RUN_COMMAND -> "Run a command?"
+        EDIT_FILE -> "Edit a file?"
+        WRITE_FILE -> "Write a file?"
+        else -> "Allow action?"
+    }
+
+    /** One-line description for status bar, tool cards, and approval headers. */
     fun describe(call: ToolCall): String {
         val args = argsOf(call)
         return when (call.name) {
-            LIST_FILES -> "List files in ${args.string("path") ?: "."}"
-            READ_FILE -> "Read ${args.string("path") ?: "?"}"
+            LIST_FILES -> "List ${args.string("path") ?: "."}"
+            SEARCH_FILES -> {
+                val q = args.string("query")?.take(40) ?: "?"
+                val path = args.string("path")?.takeIf { it.isNotBlank() && it != "." }
+                if (path != null) "Search \"$q\" in $path" else "Search \"$q\""
+            }
+
+            READ_FILE -> {
+                val path = args.string("path") ?: "?"
+                val start = args.int("start_line")
+                val end = args.int("end_line")
+                when {
+                    start != null && end != null -> "Read $path ($start-$end)"
+                    start != null -> "Read $path (from line $start)"
+                    else -> "Read $path"
+                }
+            }
+
+            EDIT_FILE -> {
+                val path = args.string("path") ?: "?"
+                "Edit $path"
+            }
+
             WRITE_FILE -> {
                 val path = args.string("path") ?: "?"
                 val size = args.string("content")?.length ?: 0
@@ -115,13 +224,57 @@ object Tools {
         }
     }
 
+    /** Multi-line preview shown in the approval card so the user sees what will happen. */
+    fun preview(call: ToolCall): String {
+        val args = argsOf(call)
+        return when (call.name) {
+            RUN_COMMAND -> args.string("command").orEmpty()
+            EDIT_FILE -> {
+                val oldText = args.string("old_text").orEmpty()
+                val newText = args.string("new_text").orEmpty()
+                buildString {
+                    oldText.lines().take(6).forEach { append("- ").append(it).append('\n') }
+                    if (oldText.lines().size > 6) append("- ... (${oldText.lines().size - 6} more lines)\n")
+                    newText.lines().take(6).forEach { append("+ ").append(it).append('\n') }
+                    if (newText.lines().size > 6) append("+ ... (${newText.lines().size - 6} more lines)\n")
+                }.trimEnd()
+            }
+
+            WRITE_FILE -> {
+                val content = args.string("content").orEmpty()
+                val lines = content.lines()
+                val head = lines.take(10).joinToString("\n")
+                val extra = if (lines.size > 10) "\n... (${lines.size - 10} more lines)" else ""
+                (head + extra).take(800)
+            }
+
+            else -> ""
+        }
+    }
+
     suspend fun execute(runner: ToolRunner, call: ToolCall): ToolResult {
         val args = argsOf(call)
         return try {
             when (call.name) {
                 LIST_FILES -> runner.listFiles(args.string("path") ?: ".")
+                SEARCH_FILES -> runner.searchFiles(
+                    query = args.string("query") ?: return ToolResult("Missing query argument.", true),
+                    path = args.string("path") ?: ".",
+                    caseSensitive = args.bool("case_sensitive") ?: false,
+                    fileExtension = args.string("file_extension")?.takeIf { it.isNotBlank() },
+                )
+
                 READ_FILE -> runner.readFile(
-                    args.string("path") ?: return ToolResult("Missing path argument.", true)
+                    path = args.string("path") ?: return ToolResult("Missing path argument.", true),
+                    startLine = args.int("start_line"),
+                    endLine = args.int("end_line"),
+                )
+
+                EDIT_FILE -> runner.editFile(
+                    path = args.string("path") ?: return ToolResult("Missing path argument.", true),
+                    oldText = args.string("old_text") ?: return ToolResult("Missing old_text argument.", true),
+                    newText = args.string("new_text") ?: "",
+                    replaceAll = args.bool("replace_all") ?: false,
                 )
 
                 WRITE_FILE -> runner.writeFile(
@@ -148,6 +301,13 @@ object Tools {
 }
 
 internal fun JsonObject.string(key: String): String? =
-    (this[key] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf {
+    (this[key] as? JsonPrimitive)?.takeIf {
         it.isString || it.content.isNotEmpty()
     }?.content
+
+internal fun JsonObject.int(key: String): Int? =
+    (this[key] as? JsonPrimitive)?.intOrNull
+
+internal fun JsonObject.bool(key: String): Boolean? =
+    (this[key] as? JsonPrimitive)?.booleanOrNull
+        ?: (this[key] as? JsonPrimitive)?.contentOrNull?.lowercase()?.toBooleanStrictOrNull()

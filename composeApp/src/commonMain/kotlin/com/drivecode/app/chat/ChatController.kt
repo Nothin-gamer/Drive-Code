@@ -6,8 +6,10 @@ import com.drivecode.app.ai.providerFor
 import com.drivecode.app.model.AppSettings
 import com.drivecode.app.model.ChatMessage
 import com.drivecode.app.model.Conversation
+import com.drivecode.app.model.ProviderKind
 import com.drivecode.app.model.Role
 import com.drivecode.app.model.ToolCall
+import com.drivecode.app.model.isLocalBaseUrl
 import com.drivecode.app.model.newId
 import com.drivecode.app.model.summarizeTitle
 import com.drivecode.app.platform.nowMillis
@@ -33,6 +35,12 @@ data class PendingApproval(
     val call: ToolCall,
     val title: String,
     val detail: String,
+    val preview: String = "",
+)
+
+private data class ApprovalDecision(
+    val approved: Boolean,
+    val approveTurn: Boolean = false,
 )
 
 data class ChatUiState(
@@ -60,7 +68,7 @@ class ChatController(
     private var settings: AppSettings = store.loadSettings()
     private var toolRunner: ToolRunner? = null
     private var job: Job? = null
-    private var approval: CompletableDeferred<Boolean>? = null
+    private var approval: CompletableDeferred<ApprovalDecision>? = null
 
     init {
         conversations += store.loadConversations()
@@ -80,6 +88,18 @@ class ChatController(
         if (_state.value.isStreaming) return
         active = conversations.firstOrNull { it.id == id }
         _state.update { it.copy(error = null) }
+        publish()
+    }
+
+    fun renameConversation(id: String, newTitle: String) {
+        val clean = newTitle.trim()
+        if (clean.isEmpty()) return
+        val index = conversations.indexOfFirst { it.id == id }
+        if (index < 0) return
+        val updated = conversations[index].copy(title = clean, updatedAt = nowMillis())
+        conversations[index] = updated
+        if (active?.id == id) active = updated
+        store.saveConversation(updated)
         publish()
     }
 
@@ -107,15 +127,15 @@ class ChatController(
         _state.update { it.copy(error = null) }
     }
 
-    fun resolveApproval(approved: Boolean) {
-        approval?.complete(approved)
+    fun resolveApproval(approved: Boolean, approveTurn: Boolean = false) {
+        approval?.complete(ApprovalDecision(approved, approveTurn))
         approval = null
     }
 
     fun stop() {
         job?.cancel()
         job = null
-        approval?.complete(false)
+        approval?.complete(ApprovalDecision(false))
         approval = null
         _state.update { it.copy(isStreaming = false, pendingApproval = null, status = "") }
         publish()
@@ -125,16 +145,8 @@ class ChatController(
         val text = raw.trim()
         val current = _state.value
         if (text.isEmpty() || current.isStreaming) return
+        if (!validateConfiguration()) return
 
-        val credential = settings.credential()
-        if (credential.apiKey.isBlank()) {
-            _state.update { it.copy(error = "Add your ${settings.provider.label} API key in Settings.") }
-            return
-        }
-        if (credential.model.isBlank()) {
-            _state.update { it.copy(error = "Set a model name in Settings.") }
-            return
-        }
         val userMessage = ChatMessage(
             id = newId("m"),
             role = Role.USER,
@@ -154,8 +166,42 @@ class ChatController(
             messages = listOf(userMessage),
             createdAt = nowMillis(),
             updatedAt = nowMillis(),
+            workspace = settings.workspacePath,
         )
 
+        startRun(conversation)
+    }
+
+    /** Drops assistant/tool messages after the last user message and re-runs the turn. */
+    fun regenerate() {
+        if (_state.value.isStreaming) return
+        val existing = active ?: return
+        val lastUserIdx = existing.messages.indexOfLast { it.role == Role.USER }
+        if (lastUserIdx < 0) return
+        if (!validateConfiguration()) return
+
+        val trimmed = existing.copy(
+            messages = existing.messages.take(lastUserIdx + 1),
+            updatedAt = nowMillis(),
+        )
+        startRun(trimmed)
+    }
+
+    private fun validateConfiguration(): Boolean {
+        val credential = settings.credential()
+        val keyOptional = settings.provider == ProviderKind.OPENAI && isLocalBaseUrl(credential.baseUrl)
+        if (!keyOptional && credential.apiKey.isBlank()) {
+            _state.update { it.copy(error = "Add your ${settings.provider.label} API key in Settings.") }
+            return false
+        }
+        if (credential.model.isBlank()) {
+            _state.update { it.copy(error = "Set a model name in Settings.") }
+            return false
+        }
+        return true
+    }
+
+    private fun startRun(conversation: Conversation) {
         active = conversation
         replace(conversation)
         store.saveConversation(conversation)
@@ -167,8 +213,10 @@ class ChatController(
             try {
                 runAgent(conversation)
             } catch (cancelled: CancellationException) {
+                finalizeCurrentConversation()
                 throw cancelled
             } catch (error: Throwable) {
+                finalizeCurrentConversation()
                 _state.update {
                     it.copy(error = error.message?.take(800) ?: "Request failed")
                 }
@@ -181,12 +229,32 @@ class ChatController(
         }
     }
 
+    /** Removes a trailing empty placeholder or persists partial streamed text cleanly. */
+    private fun finalizeCurrentConversation() {
+        val current = active ?: return
+        val last = current.messages.lastOrNull()
+        val cleaned = if (
+            last != null &&
+            last.role == Role.ASSISTANT &&
+            last.content.isBlank() &&
+            last.toolCalls.isEmpty()
+        ) {
+            current.copy(messages = current.messages.dropLast(1), updatedAt = nowMillis())
+        } else {
+            current.copy(updatedAt = nowMillis())
+        }
+        active = cleaned
+        replace(cleaned)
+        store.saveConversation(cleaned)
+    }
+
     private suspend fun runAgent(start: Conversation) {
         var conversation = start
         val provider = providerFor(settings)
-        val tooling = settings.agentEnabled && toolRunner != null
-        val specs = if (tooling) Tools.specs else emptyList()
+        val runner = if (settings.agentEnabled) toolRunner else null
+        val specs = if (runner != null) Tools.specs else emptyList()
         val maxSteps = settings.maxSteps.coerceIn(1, 30)
+        var turnAutoApproved = false
 
         var step = 0
         while (step < maxSteps) {
@@ -231,6 +299,18 @@ class ChatController(
                 }
             }
 
+            if (text.isEmpty() && calls.isEmpty()) {
+                conversation = conversation.copy(
+                    messages = conversation.messages.dropLast(1),
+                    updatedAt = nowMillis(),
+                )
+                active = conversation
+                replace(conversation)
+                store.saveConversation(conversation)
+                publish()
+                return
+            }
+
             conversation = conversation.replaceLast(
                 placeholder.copy(content = text.toString(), toolCalls = calls)
             )
@@ -242,16 +322,28 @@ class ChatController(
             if (calls.isEmpty()) return
 
             for (call in calls) {
-                if (call.name !in Tools.specs.map { it.name }) {
+                if (call.name !in Tools.names) {
                     conversation = appendTool(
                         conversation,
                         call,
-                        ToolResult("Unknown tool \"${call.name}\". Available: list_files, read_file, write_file, run_command.", true),
+                        ToolResult(
+                            "Unknown tool \"${call.name}\". Available: ${Tools.names.joinToString(", ")}.",
+                            true,
+                        ),
                     )
                     continue
                 }
-                if (call.name == Tools.WRITE_FILE || call.name == Tools.RUN_COMMAND) {
-                    if (!awaitApproval(call)) {
+                if (runner == null) {
+                    conversation = appendTool(
+                        conversation,
+                        call,
+                        ToolResult("Tools are disabled or no workspace folder is selected.", true),
+                    )
+                    continue
+                }
+                if (Tools.requiresApproval(call.name) && !turnAutoApproved) {
+                    val decision = awaitApproval(call)
+                    if (!decision.approved) {
                         conversation = appendTool(
                             conversation,
                             call,
@@ -259,10 +351,11 @@ class ChatController(
                         )
                         continue
                     }
+                    if (decision.approveTurn) turnAutoApproved = true
                 }
 
                 _state.update { it.copy(status = Tools.describe(call) + " ...") }
-                val result = Tools.execute(toolRunner!!, call)
+                val result = Tools.execute(runner, call)
                 _state.update { it.copy(status = "") }
                 conversation = appendTool(conversation, call, result)
             }
@@ -290,15 +383,16 @@ class ChatController(
         publish()
     }
 
-    private suspend fun awaitApproval(call: ToolCall): Boolean {
-        val deferred = CompletableDeferred<Boolean>()
+    private suspend fun awaitApproval(call: ToolCall): ApprovalDecision {
+        val deferred = CompletableDeferred<ApprovalDecision>()
         approval = deferred
         _state.update {
             it.copy(
                 pendingApproval = PendingApproval(
                     call = call,
-                    title = if (call.name == Tools.RUN_COMMAND) "Run a command?" else "Write a file?",
+                    title = Tools.approvalTitle(call.name),
                     detail = Tools.describe(call),
+                    preview = Tools.preview(call),
                 )
             )
         }
@@ -321,6 +415,7 @@ class ChatController(
             content = result.output,
             toolCallId = call.id,
             toolName = call.name,
+            toolSummary = Tools.describe(call),
             isError = result.isError,
             createdAt = nowMillis(),
         )

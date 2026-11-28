@@ -65,7 +65,10 @@ class GeminiProvider(
             headers = mapOf("x-goog-api-key" to apiKey),
         ) { data ->
             val chunk = parseSseJson(data) ?: return@streamSse
-            chunk["error"]?.let { throw ProviderException("Provider error: ${it.toString().take(400)}") }
+            chunk["error"]?.let { err ->
+                val msg = runCatching { err.jsonObject.string("message") }.getOrNull()
+                throw ProviderException("Provider error: ${msg ?: err.toString().take(400)}")
+            }
             val candidate = chunk["candidates"]?.let { runCatching { it.jsonArray.firstOrNull() }.getOrNull() }
                 ?.jsonObject ?: return@streamSse
 
@@ -81,8 +84,9 @@ class GeminiProvider(
                 }
                 obj["functionCall"]?.jsonObject?.let { call ->
                     val name = call.string("name") ?: return@forEach
+                    val id = call.string("id")?.takeIf { it.isNotBlank() } ?: newId("call")
                     val args = call["args"]?.toString()?.ifBlank { "{}" } ?: "{}"
-                    calls += ToolCall(id = newId("call"), name = name, argumentsJson = args)
+                    calls += ToolCall(id = id, name = name, argumentsJson = args)
                 }
             }
         }
