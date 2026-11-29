@@ -76,7 +76,7 @@ No database, no cloud sync. Deleting those folders resets the app.
 ```
 composeApp/src/commonMain/kotlin/com/drivecode/app/
   model/      conversation, message, settings types
-  ai/         HTTP/SSE layer, OpenAI, Anthropic, Gemini adapters
+  provider/   HTTP/SSE layer, OpenAI, Anthropic, Gemini adapters
   chat/       ChatController: streaming, agent loop, approvals
   tools/      tool specs and expect runner
   storage/    Store interface and file store

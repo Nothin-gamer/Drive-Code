@@ -1,4 +1,4 @@
-package com.drivecode.app.ai
+package com.drivecode.app.provider
 
 import io.ktor.client.HttpClient
 import io.ktor.client.request.header

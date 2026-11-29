@@ -1,6 +1,6 @@
 package com.drivecode.app.tools
 
-import com.drivecode.app.ai.ToolSpec
+import com.drivecode.app.provider.ToolSpec
 import com.drivecode.app.model.ToolCall
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive

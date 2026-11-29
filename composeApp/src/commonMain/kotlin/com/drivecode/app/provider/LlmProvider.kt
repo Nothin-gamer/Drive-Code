@@ -1,4 +1,4 @@
-package com.drivecode.app.ai
+package com.drivecode.app.provider
 
 import com.drivecode.app.model.ChatMessage
 import com.drivecode.app.model.Role

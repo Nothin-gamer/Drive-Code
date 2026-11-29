@@ -1,4 +1,4 @@
-package com.drivecode.app.ai
+package com.drivecode.app.provider
 
 import com.drivecode.app.model.AppSettings
 import com.drivecode.app.model.ProviderKind

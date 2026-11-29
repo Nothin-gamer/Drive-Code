@@ -1,8 +1,8 @@
 package com.drivecode.app.chat
 
-import com.drivecode.app.ai.LlmEvent
-import com.drivecode.app.ai.LlmRequest
-import com.drivecode.app.ai.providerFor
+import com.drivecode.app.provider.LlmEvent
+import com.drivecode.app.provider.LlmRequest
+import com.drivecode.app.provider.providerFor
 import com.drivecode.app.model.AppSettings
 import com.drivecode.app.model.ChatMessage
 import com.drivecode.app.model.Conversation
