@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -48,14 +49,18 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.Role as SemanticsRole
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.drivecode.app.chat.ChatController
 import com.drivecode.app.chat.ChatUiState
 import com.drivecode.app.model.Conversation
 import com.drivecode.app.model.Role
+import com.drivecode.app.platform.isTouchPlatform
 import com.drivecode.app.platform.openDirectoryPicker
 import com.drivecode.app.platform.platformLabel
 import com.drivecode.app.platform.supportsAgentTools
@@ -217,12 +222,14 @@ fun PillButton(
     onClick: () -> Unit,
     primary: Boolean = false,
     enabled: Boolean = true,
+    fillWidth: Boolean = false,
+    minTouchWidth: Dp = TouchTokens.buttonMinSize,
+    minTouchHeight: Dp = TouchTokens.buttonMinSize,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    CompactTouchSurface(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier,
         shape = RoundedCornerShape(Radius.sm),
         color = when {
             primary && enabled -> Accent
@@ -230,6 +237,11 @@ fun PillButton(
             else -> SurfaceRaised
         },
         border = if (primary) null else BorderStroke(Stroke.hairline, Outline),
+        fillVisualWidth = fillWidth,
+        minTouchWidth = minTouchWidth,
+        minTouchHeight = minTouchHeight,
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
+        modifier = if (fillWidth) modifier.fillMaxWidth() else modifier,
     ) {
         Text(
             text = label,
@@ -241,7 +253,8 @@ fun PillButton(
                 else -> TextMuted.copy(alpha = 0.5f)
             },
             fontWeight = if (primary) FontWeight.SemiBold else FontWeight.Medium,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            maxLines = 1,
+            softWrap = false,
         )
     }
 }
@@ -256,61 +269,76 @@ private fun TopBar(
     onPickFolder: () -> Unit,
 ) {
     val credential = state.settings.credential()
+    val providerLabel = if (compact) state.settings.provider.shortLabel else state.settings.provider.label
+    val modelLabel = credential.model.ifBlank { "no model" }
+    val providerStyle = MaterialTheme.typography.titleSmall.toSpanStyle().copy(color = TextPrimary)
+    val slashStyle = MaterialTheme.typography.labelMedium.toSpanStyle().copy(color = TextSubtle)
+    val modelStyle = MaterialTheme.typography.labelMedium.toSpanStyle().copy(color = TextMuted)
+    val barHeight = if (isTouchPlatform) LayoutTokens.topBarTouchHeight else LayoutTokens.topBarHeight
+
     Column(Modifier.background(Bg)) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(LayoutTokens.topBarHeight)
-                .padding(horizontal = Spacing.lg),
+                .height(barHeight)
+                .padding(horizontal = if (compact) Spacing.md else Spacing.lg),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (compact) {
-                Surface(
+                CompactTouchSurface(
                     onClick = onOpenChats,
                     shape = RoundedCornerShape(Radius.sm),
                     color = SurfaceRaised,
                     border = BorderStroke(Stroke.hairline, Outline),
+                    minTouchWidth = TouchTokens.buttonMinSize,
+                    minTouchHeight = TouchTokens.buttonMinSize,
+                    contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.xs),
                 ) {
                     Text(
                         text = "chats",
                         style = MaterialTheme.typography.labelMedium,
                         color = TextSecondary,
-                        modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs),
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
-                Spacer(Modifier.width(Spacing.md))
+                Spacer(Modifier.width(Spacing.xs))
             }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .widthIn(max = 300.dp)
-                    .clip(RoundedCornerShape(Radius.sm))
-                    .clickable(onClick = onOpenSettings)
-                    .padding(horizontal = Spacing.sm, vertical = Spacing.xs),
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart,
             ) {
-                Text(
-                    text = state.settings.provider.label,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = " / ",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TextSubtle,
-                )
-                Text(
-                    text = credential.model.ifBlank { "no model" },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TextMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                CompactTouchSurface(
+                    onClick = onOpenSettings,
+                    shape = RoundedCornerShape(Radius.sm),
+                    color = Color.Transparent,
+                    minTouchWidth = TouchTokens.buttonMinSize,
+                    minTouchHeight = TouchTokens.buttonMinSize,
+                    contentAlignment = Alignment.CenterStart,
+                    contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xs),
+                    modifier = Modifier.widthIn(max = 300.dp),
+                ) {
+                    Text(
+                        text = buildAnnotatedString {
+                            pushStyle(providerStyle)
+                            append(providerLabel)
+                            pop()
+                            pushStyle(slashStyle)
+                            append(" / ")
+                            pop()
+                            pushStyle(modelStyle)
+                            append(modelLabel)
+                            pop()
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
 
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.width(Spacing.xs))
 
             if (supportsAgentTools) {
                 val folderName = remember(state.settings.workspacePath) {
@@ -320,17 +348,16 @@ private fun TopBar(
                         ?.substringAfterLast('/')
                         ?.substringAfterLast('\\')
                 }
-                Surface(
+                CompactTouchSurface(
                     onClick = onPickFolder,
                     shape = RoundedCornerShape(Radius.sm),
                     color = if (state.toolsAvailable) SurfaceRaised else Color.Transparent,
                     border = BorderStroke(Stroke.hairline, if (state.toolsAvailable) Outline else OutlineSubtle),
+                    contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.xs),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .widthIn(max = 160.dp)
-                            .padding(horizontal = Spacing.md, vertical = Spacing.xs),
+                        modifier = Modifier.widthIn(max = 160.dp),
                     ) {
                         Box(
                             Modifier
@@ -351,23 +378,31 @@ private fun TopBar(
                 Spacer(Modifier.width(Spacing.sm))
             }
 
-            Text(
-                text = "+ new",
-                style = MaterialTheme.typography.labelLarge,
+            CompactTextAction(
+                label = "+ new",
+                onClick = onNewChat,
                 color = Accent,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(Radius.sm))
-                    .clickable(onClick = onNewChat)
-                    .padding(horizontal = Spacing.md, vertical = Spacing.xs),
-            )
-            Text(
-                text = "settings",
                 style = MaterialTheme.typography.labelLarge,
+                minTouchWidth = TouchTokens.buttonMinSize,
+                minTouchHeight = TouchTokens.buttonMinSize,
+                visualPadding = PaddingValues(
+                    horizontal = if (compact) Spacing.sm else Spacing.md,
+                    vertical = Spacing.xs,
+                ),
+                visualShape = RoundedCornerShape(Radius.sm),
+            )
+            CompactTextAction(
+                label = "settings",
+                onClick = onOpenSettings,
                 color = TextMuted,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(Radius.sm))
-                    .clickable(onClick = onOpenSettings)
-                    .padding(horizontal = Spacing.md, vertical = Spacing.xs),
+                style = MaterialTheme.typography.labelLarge,
+                minTouchWidth = TouchTokens.buttonMinSize,
+                minTouchHeight = TouchTokens.buttonMinSize,
+                visualPadding = PaddingValues(
+                    horizontal = if (compact) Spacing.sm else Spacing.md,
+                    vertical = Spacing.xs,
+                ),
+                visualShape = RoundedCornerShape(Radius.sm),
             )
         }
         HorizontalDivider(thickness = Stroke.hairline, color = Outline)
@@ -394,11 +429,13 @@ fun ChatListPanel(
         }
     }
 
+    val headerHeight = if (isTouchPlatform) LayoutTokens.topBarTouchHeight else LayoutTokens.topBarHeight
+
     Column(modifier.background(Surface)) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(LayoutTokens.topBarHeight)
+                .height(headerHeight)
                 .padding(horizontal = Spacing.lg),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -413,7 +450,12 @@ fun ChatListPanel(
 
         HorizontalDivider(thickness = Stroke.hairline, color = OutlineSubtle)
 
-        Box(Modifier.padding(horizontal = Spacing.md, vertical = Spacing.md)) {
+        Box(
+            Modifier.padding(
+                horizontal = Spacing.md,
+                vertical = if (isTouchPlatform) Spacing.xs else Spacing.md,
+            )
+        ) {
             PillButton(
                 label = "+  New chat",
                 onClick = {
@@ -421,7 +463,7 @@ fun ChatListPanel(
                     onNavigate()
                 },
                 primary = true,
-                modifier = Modifier.fillMaxWidth(),
+                fillWidth = true,
             )
         }
 
@@ -436,7 +478,14 @@ fun ChatListPanel(
                     .padding(bottom = Spacing.md),
             ) {
                 Row(
-                    Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
+                    Modifier
+                        .heightIn(min = if (isTouchPlatform) 40.dp else 0.dp)
+                        .padding(
+                            start = Spacing.md,
+                            end = if (search.isNotEmpty() && isTouchPlatform) 0.dp else Spacing.md,
+                            top = if (isTouchPlatform) 0.dp else Spacing.sm,
+                            bottom = if (isTouchPlatform) 0.dp else Spacing.sm,
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.weight(1f)) {
@@ -457,14 +506,14 @@ fun ChatListPanel(
                         )
                     }
                     if (search.isNotEmpty()) {
-                        Text(
-                            text = "×",
-                            style = MaterialTheme.typography.labelLarge,
+                        CompactTextAction(
+                            label = "×",
+                            onClick = { search = "" },
                             color = TextMuted,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(Radius.xs))
-                                .clickable { search = "" }
-                                .padding(horizontal = Spacing.xs),
+                            style = MaterialTheme.typography.labelLarge,
+                            minTouchWidth = TouchTokens.actionMinSize,
+                            minTouchHeight = 40.dp,
+                            visualPadding = PaddingValues(horizontal = Spacing.xs, vertical = Spacing.xxs),
                         )
                     }
                 }
@@ -543,10 +592,18 @@ private fun ConversationRow(
         color = if (selected) SurfaceHover else Color.Transparent,
         shape = RoundedCornerShape(Radius.sm),
         modifier = Modifier.fillMaxWidth(),
-        onClick = onClick,
     ) {
         Row(
-            Modifier.padding(start = Spacing.md, end = Spacing.xs, top = 7.dp, bottom = 7.dp),
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = if (isTouchPlatform) TouchTokens.buttonMinSize else 0.dp)
+                .clickable(role = SemanticsRole.Button, onClick = onClick)
+                .padding(
+                    start = Spacing.md,
+                    end = if (isTouchPlatform) Spacing.xxs else Spacing.xs,
+                    top = if (isTouchPlatform) Spacing.xs else 7.dp,
+                    bottom = if (isTouchPlatform) Spacing.xs else 7.dp,
+                ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (selected) {
@@ -574,14 +631,14 @@ private fun ConversationRow(
                     color = TextSubtle,
                 )
             }
-            Text(
-                text = "×",
-                style = MaterialTheme.typography.bodyMedium,
+            CompactTextAction(
+                label = "×",
+                onClick = onDelete,
                 color = TextSubtle,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(Radius.xs))
-                    .clickable(onClick = onDelete)
-                    .padding(horizontal = Spacing.sm, vertical = Spacing.xxs),
+                style = MaterialTheme.typography.bodyLarge,
+                minTouchWidth = TouchTokens.actionMinSize,
+                minTouchHeight = TouchTokens.actionMinSize,
+                visualPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xxs),
             )
         }
     }

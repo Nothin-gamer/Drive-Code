@@ -1,16 +1,17 @@
 package com.drivecode.app.ui
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -31,7 +32,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
@@ -43,6 +43,7 @@ import com.drivecode.app.chat.ChatUiState
 import com.drivecode.app.model.AppSettings
 import com.drivecode.app.model.DEFAULT_SYSTEM_PROMPT
 import com.drivecode.app.model.ProviderKind
+import com.drivecode.app.platform.isTouchPlatform
 import com.drivecode.app.platform.supportsAgentTools
 import kotlinx.coroutines.launch
 
@@ -59,6 +60,8 @@ fun SettingsPanel(
     val scope = rememberCoroutineScope()
     val credential = draft.credential()
 
+    val sheetHorizontal = if (isTouchPlatform) Spacing.lg else Spacing.xl
+
     Surface(
         color = Surface,
         shape = RoundedCornerShape(Radius.lg),
@@ -70,7 +73,10 @@ fun SettingsPanel(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = Spacing.xl, vertical = Spacing.lg),
+                    .padding(
+                        horizontal = sheetHorizontal,
+                        vertical = if (isTouchPlatform) Spacing.md else Spacing.lg,
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
@@ -85,14 +91,15 @@ fun SettingsPanel(
                         color = TextMuted,
                     )
                 }
-                Text(
-                    text = "close",
-                    style = MaterialTheme.typography.labelMedium,
+                CompactTextAction(
+                    label = "close",
+                    onClick = onDismiss,
                     color = TextMuted,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(Radius.xs))
-                        .clickable(onClick = onDismiss)
-                        .padding(horizontal = Spacing.sm, vertical = Spacing.xs),
+                    style = MaterialTheme.typography.labelMedium,
+                    minTouchWidth = TouchTokens.buttonMinSize,
+                    minTouchHeight = TouchTokens.actionMinSize,
+                    visualPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xs),
+                    contentAlignment = Alignment.CenterEnd,
                 )
             }
 
@@ -103,10 +110,12 @@ fun SettingsPanel(
                 Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = Spacing.xl, vertical = Spacing.lg),
+                    .padding(horizontal = sheetHorizontal, vertical = Spacing.lg),
             ) {
                 Label("provider")
-                Spacer(Modifier.height(Spacing.sm))
+                if (!isTouchPlatform) {
+                    Spacer(Modifier.height(Spacing.sm))
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
@@ -120,7 +129,7 @@ fun SettingsPanel(
                     }
                 }
 
-                Spacer(Modifier.height(Spacing.lg))
+                Spacer(Modifier.height(if (isTouchPlatform) Spacing.xs else Spacing.lg))
                 CompactField(
                     label = "api key",
                     actionLabel = if (showKey) "hide" else "show",
@@ -132,10 +141,11 @@ fun SettingsPanel(
                     onChange = { draft = draft.withCredential(credential.copy(apiKey = it.trim())) },
                 )
 
-                Spacer(Modifier.height(Spacing.md))
+                val hasBaseUrlReset = credential.baseUrl != draft.provider.defaultBaseUrl
+                Spacer(Modifier.height(if (isTouchPlatform && hasBaseUrlReset) Spacing.xs else Spacing.md))
                 CompactField(
                     label = "base url",
-                    actionLabel = if (credential.baseUrl != draft.provider.defaultBaseUrl) "default" else null,
+                    actionLabel = if (hasBaseUrlReset) "default" else null,
                     onAction = {
                         draft = draft.withCredential(credential.copy(baseUrl = draft.provider.defaultBaseUrl))
                     },
@@ -145,7 +155,9 @@ fun SettingsPanel(
                     onChange = { draft = draft.withCredential(credential.copy(baseUrl = it.trim())) },
                 )
                 if (draft.provider == ProviderKind.OPENAI) {
-                    Spacer(Modifier.height(Spacing.sm))
+                    if (!isTouchPlatform) {
+                        Spacer(Modifier.height(Spacing.sm))
+                    }
                     PresetRow(
                         items = listOf(
                             "OpenAI" to "https://api.openai.com/v1",
@@ -158,7 +170,7 @@ fun SettingsPanel(
                     )
                 }
 
-                Spacer(Modifier.height(Spacing.md))
+                Spacer(Modifier.height(if (isTouchPlatform && draft.provider == ProviderKind.OPENAI) Spacing.xs else Spacing.md))
                 CompactField(
                     label = "model",
                     value = credential.model,
@@ -166,17 +178,20 @@ fun SettingsPanel(
                     mono = true,
                     onChange = { draft = draft.withCredential(credential.copy(model = it.trim())) },
                 )
-                Spacer(Modifier.height(Spacing.sm))
+                if (!isTouchPlatform) {
+                    Spacer(Modifier.height(Spacing.sm))
+                }
                 PresetRow(
                     items = draft.provider.modelPresets.map { it to it },
                     selected = credential.model,
                     onSelect = { model -> draft = draft.withCredential(credential.copy(model = model)) },
                 )
 
-                Spacer(Modifier.height(Spacing.md))
+                val hasPromptReset = draft.systemPrompt != DEFAULT_SYSTEM_PROMPT
+                Spacer(Modifier.height(if (isTouchPlatform) Spacing.xs else Spacing.md))
                 CompactField(
                     label = "system prompt",
-                    actionLabel = if (draft.systemPrompt != DEFAULT_SYSTEM_PROMPT) "reset" else null,
+                    actionLabel = if (hasPromptReset) "reset" else null,
                     onAction = { draft = draft.copy(systemPrompt = DEFAULT_SYSTEM_PROMPT) },
                     value = draft.systemPrompt,
                     hint = "How the assistant should behave",
@@ -309,7 +324,10 @@ fun SettingsPanel(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = Spacing.xl, vertical = Spacing.md),
+                    .padding(
+                        horizontal = sheetHorizontal,
+                        vertical = if (isTouchPlatform) Spacing.xs else Spacing.md,
+                    ),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -333,17 +351,21 @@ private fun PresetRow(
     ) {
         items.forEach { (label, value) ->
             val active = selected.equals(value, ignoreCase = true)
-            Surface(
+            CompactTouchSurface(
                 onClick = { onSelect(value) },
                 shape = RoundedCornerShape(Radius.xs),
                 color = if (active) AccentDim else SurfaceRaised,
                 border = BorderStroke(Stroke.hairline, if (active) Accent.copy(alpha = 0.45f) else Outline),
+                minTouchWidth = TouchTokens.buttonMinSize,
+                minTouchHeight = TouchTokens.actionMinSize,
+                contentPadding = PaddingValues(horizontal = Spacing.md, vertical = 4.dp),
             ) {
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
                     color = if (active) Accent else TextMuted,
-                    modifier = Modifier.padding(horizontal = Spacing.md, vertical = 3.dp),
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
         }
@@ -351,11 +373,12 @@ private fun PresetRow(
 }
 
 @Composable
-private fun Label(text: String) {
+private fun Label(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text.uppercase(),
         style = MaterialTheme.typography.labelSmall,
         color = TextMuted,
+        modifier = modifier,
     )
 }
 
@@ -372,6 +395,7 @@ private fun CompactField(
     multiline: Boolean = false,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val hasAction = actionLabel != null && onAction != null
     val textStyle = if (mono) {
         CodeTypography.code.copy(color = TextPrimary)
     } else {
@@ -384,22 +408,33 @@ private fun CompactField(
     }
 
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Label(label)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(bottom = if (isTouchPlatform && hasAction) Spacing.xs else 0.dp),
+            verticalAlignment = if (isTouchPlatform && hasAction) Alignment.Bottom else Alignment.CenterVertically,
+        ) {
+            Label(
+                text = label,
+                modifier = if (isTouchPlatform && hasAction) Modifier.padding(bottom = Spacing.xxs) else Modifier,
+            )
             Spacer(Modifier.weight(1f))
-            if (actionLabel != null && onAction != null) {
-                Text(
-                    text = actionLabel,
-                    style = MaterialTheme.typography.labelSmall,
+            if (hasAction) {
+                CompactTextAction(
+                    label = actionLabel!!,
+                    onClick = onAction!!,
                     color = Accent,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(Radius.xs))
-                        .clickable(onClick = onAction)
-                        .padding(horizontal = Spacing.xs, vertical = Spacing.xxs),
+                    style = MaterialTheme.typography.labelSmall,
+                    minTouchWidth = TouchTokens.buttonMinSize,
+                    minTouchHeight = TouchTokens.actionMinSize,
+                    visualPadding = PaddingValues(horizontal = Spacing.xs, vertical = Spacing.xxs),
+                    contentAlignment = if (isTouchPlatform) Alignment.BottomEnd else Alignment.CenterEnd,
                 )
             }
         }
-        Spacer(Modifier.height(Spacing.xs))
+        if (!(isTouchPlatform && hasAction)) {
+            Spacer(Modifier.height(Spacing.xs))
+        }
         Surface(
             color = SurfaceRaised,
             shape = RoundedCornerShape(Radius.sm),
@@ -412,7 +447,9 @@ private fun CompactField(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = Spacing.md, vertical = if (multiline) Spacing.md else 8.dp)
+                    .heightIn(min = if (isTouchPlatform && !multiline) 42.dp else 0.dp)
+                    .padding(horizontal = Spacing.md, vertical = if (multiline) Spacing.md else 8.dp),
+                contentAlignment = if (multiline) Alignment.TopStart else Alignment.CenterStart,
             ) {
                 if (value.isEmpty()) {
                     Text(

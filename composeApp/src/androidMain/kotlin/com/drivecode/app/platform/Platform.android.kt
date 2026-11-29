@@ -12,6 +12,8 @@ actual val platformLabel: String = "Android"
 
 actual val supportsAgentTools: Boolean = false
 
+actual val isTouchPlatform: Boolean = true
+
 /** Android has no user-facing project folder, so the desktop agent tools stay off. */
 actual suspend fun openDirectoryPicker(initialPath: String): String? = null
 

@@ -50,6 +50,13 @@ enum class ProviderKind {
             ANTHROPIC -> "Anthropic Claude"
         }
 
+    val shortLabel: String
+        get() = when (this) {
+            OPENAI -> "OpenAI"
+            GEMINI -> "Gemini"
+            ANTHROPIC -> "Claude"
+        }
+
     val modelHint: String
         get() = when (this) {
             OPENAI -> "gpt-4o-mini, llama3.1, qwen2.5-coder ..."

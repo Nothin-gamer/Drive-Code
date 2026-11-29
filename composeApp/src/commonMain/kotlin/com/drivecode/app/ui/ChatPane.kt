@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -49,6 +52,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.semantics.Role as SemanticsRole
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,6 +64,7 @@ import com.drivecode.app.model.ChatMessage
 import com.drivecode.app.model.ProviderKind
 import com.drivecode.app.model.Role
 import com.drivecode.app.model.isLocalBaseUrl
+import com.drivecode.app.platform.isTouchPlatform
 import com.drivecode.app.platform.supportsAgentTools
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -126,7 +131,10 @@ fun ChatPane(
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize().widthIn(max = LayoutTokens.chatMaxWidth),
-                    contentPadding = PaddingValues(horizontal = Spacing.xl, vertical = Spacing.xl),
+                    contentPadding = PaddingValues(
+                        horizontal = if (isTouchPlatform) Spacing.lg else Spacing.xl,
+                        vertical = Spacing.xl,
+                    ),
                     verticalArrangement = Arrangement.spacedBy(Spacing.lg),
                 ) {
                     items(state.messages, key = { it.id }) { message ->
@@ -140,7 +148,7 @@ fun ChatPane(
                 }
 
                 if (!isNearBottom) {
-                    Surface(
+                    CompactTouchSurface(
                         onClick = {
                             scope.launch {
                                 if (lastIndex >= 0) listState.animateScrollToItem(lastIndex)
@@ -149,15 +157,19 @@ fun ChatPane(
                         shape = RoundedCornerShape(Radius.pill),
                         color = SurfaceRaised,
                         border = BorderStroke(Stroke.hairline, Outline),
+                        minTouchWidth = TouchTokens.buttonMinSize,
+                        minTouchHeight = TouchTokens.buttonMinSize,
+                        contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.xs),
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = Spacing.md),
+                            .padding(bottom = if (isTouchPlatform) Spacing.xs else Spacing.md),
                     ) {
                         Text(
                             text = "↓ latest",
                             style = MaterialTheme.typography.labelMedium,
                             color = TextSecondary,
-                            modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs),
+                            maxLines = 1,
+                            softWrap = false,
                         )
                     }
                 }
@@ -180,7 +192,7 @@ private fun BottomArea(
             Modifier
                 .widthIn(max = LayoutTokens.chatMaxWidth)
                 .fillMaxWidth()
-                .padding(horizontal = Spacing.xl)
+                .padding(horizontal = if (isTouchPlatform) Spacing.lg else Spacing.xl)
                 .padding(bottom = Spacing.md),
         ) {
             state.error?.let { message ->
@@ -245,10 +257,21 @@ private fun Composer(state: ChatUiState, controller: ChatController) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            Modifier.padding(start = Spacing.lg, end = Spacing.sm, top = Spacing.sm, bottom = Spacing.sm),
+            Modifier.padding(
+                start = Spacing.lg,
+                end = if (isTouchPlatform) Spacing.xs else Spacing.sm,
+                top = if (isTouchPlatform) Spacing.xxs else Spacing.sm,
+                bottom = if (isTouchPlatform) Spacing.xxs else Spacing.sm,
+            ),
             verticalAlignment = Alignment.Bottom,
         ) {
-            Box(Modifier.weight(1f).padding(vertical = Spacing.xs)) {
+            Box(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = if (isTouchPlatform) TouchTokens.buttonMinSize else 0.dp)
+                    .padding(vertical = if (isTouchPlatform) Spacing.md else Spacing.xs),
+                contentAlignment = Alignment.CenterStart,
+            ) {
                 if (value.isEmpty()) {
                     Text(
                         text = if (state.toolsAvailable) {
@@ -284,7 +307,7 @@ private fun Composer(state: ChatUiState, controller: ChatController) {
                         },
                 )
             }
-            Spacer(Modifier.width(Spacing.sm))
+            Spacer(Modifier.width(if (isTouchPlatform) Spacing.xs else Spacing.sm))
             if (streaming) {
                 PillButton(label = "stop", onClick = controller::stop)
             } else {
@@ -328,7 +351,12 @@ private fun EmptyState(
     }
 
     Column(
-        modifier.padding(horizontal = Spacing.xxl),
+        modifier
+            .verticalScroll(rememberScrollState())
+            .padding(
+                horizontal = if (isTouchPlatform) Spacing.xl else Spacing.xxl,
+                vertical = Spacing.xl,
+            ),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -349,42 +377,50 @@ private fun EmptyState(
         )
 
         if (needsSetup || (supportsAgentTools && !toolsAvailable)) {
-            Spacer(Modifier.height(Spacing.lg))
+            Spacer(Modifier.height(if (isTouchPlatform) Spacing.md else Spacing.lg))
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 if (needsSetup) {
-                    Surface(
+                    CompactTouchSurface(
                         onClick = onOpenSettings,
                         color = AccentDim,
                         shape = RoundedCornerShape(Radius.sm),
                         border = BorderStroke(Stroke.hairline, Accent.copy(alpha = 0.35f)),
+                        minTouchWidth = TouchTokens.buttonMinSize,
+                        minTouchHeight = TouchTokens.buttonMinSize,
+                        contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.sm),
                     ) {
                         Text(
                             text = "Configure provider & model →",
                             style = MaterialTheme.typography.labelLarge,
                             color = Accent,
-                            modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
+                            maxLines = 1,
+                            softWrap = false,
                         )
                     }
                 }
                 if (supportsAgentTools && !toolsAvailable) {
-                    Surface(
+                    CompactTouchSurface(
                         onClick = onPickFolder,
                         color = SurfaceRaised,
                         shape = RoundedCornerShape(Radius.sm),
                         border = BorderStroke(Stroke.hairline, Outline),
+                        minTouchWidth = TouchTokens.buttonMinSize,
+                        minTouchHeight = TouchTokens.buttonMinSize,
+                        contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.sm),
                     ) {
                         Text(
                             text = "Pick project folder",
                             style = MaterialTheme.typography.labelLarge,
                             color = TextSecondary,
-                            modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
+                            maxLines = 1,
+                            softWrap = false,
                         )
                     }
                 }
             }
         }
 
-        Spacer(Modifier.height(Spacing.xxl))
+        Spacer(Modifier.height(if (isTouchPlatform) Spacing.lg else Spacing.xxl))
         Column(
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
             modifier = Modifier.widthIn(max = 480.dp),
@@ -394,11 +430,14 @@ private fun EmptyState(
                     color = Surface,
                     shape = RoundedCornerShape(Radius.md),
                     border = BorderStroke(Stroke.hairline, Outline),
-                    onClick = { onSend(suggestion) },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
-                        Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md),
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = if (isTouchPlatform) TouchTokens.buttonMinSize else 0.dp)
+                            .clickable(role = SemanticsRole.Button, onClick = { onSend(suggestion) })
+                            .padding(horizontal = Spacing.lg, vertical = Spacing.md),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
@@ -477,29 +516,38 @@ private fun MessageRow(
                             color = Accent,
                         )
                     } else if (!streaming && message.content.isNotBlank()) {
-                        Spacer(Modifier.height(Spacing.xs))
-                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                            Text(
-                                text = if (copied) "copied" else "copy",
-                                style = MaterialTheme.typography.labelSmall,
+                        if (!isTouchPlatform) {
+                            Spacer(Modifier.height(Spacing.xs))
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(
+                                if (isTouchPlatform) Spacing.xs else Spacing.sm
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CompactTextAction(
+                                label = if (copied) "copied" else "copy",
+                                onClick = {
+                                    clipboard.setText(AnnotatedString(message.content))
+                                    copied = true
+                                },
                                 color = if (copied) Accent else TextSubtle,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(Radius.xs))
-                                    .clickable {
-                                        clipboard.setText(AnnotatedString(message.content))
-                                        copied = true
-                                    }
-                                    .padding(horizontal = Spacing.xs, vertical = Spacing.xxs),
+                                style = MaterialTheme.typography.labelSmall,
+                                minTouchWidth = TouchTokens.actionMinSize,
+                                minTouchHeight = TouchTokens.actionMinSize,
+                                visualPadding = PaddingValues(horizontal = Spacing.xs, vertical = Spacing.xxs),
+                                contentAlignment = Alignment.CenterStart,
                             )
                             if (canRegenerate) {
-                                Text(
-                                    text = "regenerate",
-                                    style = MaterialTheme.typography.labelSmall,
+                                CompactTextAction(
+                                    label = "regenerate",
+                                    onClick = onRegenerate,
                                     color = TextSubtle,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(Radius.xs))
-                                        .clickable(onClick = onRegenerate)
-                                        .padding(horizontal = Spacing.xs, vertical = Spacing.xxs),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    minTouchWidth = TouchTokens.actionMinSize,
+                                    minTouchHeight = TouchTokens.actionMinSize,
+                                    visualPadding = PaddingValues(horizontal = Spacing.xs, vertical = Spacing.xxs),
+                                    contentAlignment = Alignment.CenterStart,
                                 )
                             }
                         }
@@ -536,9 +584,14 @@ private fun ToolCard(message: ChatMessage) {
         shape = RoundedCornerShape(Radius.sm),
         border = BorderStroke(Stroke.hairline, if (message.isError) Danger.copy(alpha = 0.3f) else Outline),
         modifier = Modifier.fillMaxWidth(),
-        onClick = { expanded = !expanded },
     ) {
-        Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md)) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = if (isTouchPlatform) TouchTokens.buttonMinSize else 0.dp)
+                .clickable(role = SemanticsRole.Button, onClick = { expanded = !expanded })
+                .padding(horizontal = Spacing.lg, vertical = Spacing.md)
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(5.dp).clip(CircleShape).background(indicator))
                 Spacer(Modifier.width(Spacing.sm))
@@ -552,17 +605,17 @@ private fun ToolCard(message: ChatMessage) {
                 )
                 Spacer(Modifier.width(Spacing.md))
                 if (expanded) {
-                    Text(
-                        text = if (copied) "copied" else "copy",
-                        style = MaterialTheme.typography.labelSmall,
+                    CompactTextAction(
+                        label = if (copied) "copied" else "copy",
+                        onClick = {
+                            clipboard.setText(AnnotatedString(message.content))
+                            copied = true
+                        },
                         color = if (copied) Accent else TextMuted,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(Radius.xs))
-                            .clickable {
-                                clipboard.setText(AnnotatedString(message.content))
-                                copied = true
-                            }
-                            .padding(horizontal = Spacing.xs, vertical = 1.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        minTouchWidth = TouchTokens.actionMinSize,
+                        minTouchHeight = TouchTokens.actionMinSize,
+                        visualPadding = PaddingValues(horizontal = Spacing.xs, vertical = 1.dp),
                     )
                     Spacer(Modifier.width(Spacing.sm))
                 }
@@ -600,9 +653,14 @@ private fun ApprovalCard(approval: PendingApproval, controller: ChatController) 
         border = BorderStroke(Stroke.hairline, Accent.copy(alpha = 0.45f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
+        BoxWithConstraints(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Spacing.lg, vertical = Spacing.md)
+        ) {
+            val stacked = maxWidth < 520.dp
+            Column(Modifier.fillMaxWidth()) {
+                if (stacked) {
                     Text(
                         text = approval.title.uppercase(),
                         style = MaterialTheme.typography.labelSmall,
@@ -616,47 +674,86 @@ private fun ApprovalCard(approval: PendingApproval, controller: ChatController) 
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                }
-                Spacer(Modifier.width(Spacing.md))
-                PillButton(label = "deny", onClick = { controller.resolveApproval(false) })
-                Spacer(Modifier.width(Spacing.sm))
-                PillButton(
-                    label = "approve turn",
-                    onClick = { controller.resolveApproval(approved = true, approveTurn = true) },
-                )
-                Spacer(Modifier.width(Spacing.sm))
-                PillButton(
-                    label = "approve",
-                    onClick = { controller.resolveApproval(approved = true, approveTurn = false) },
-                    primary = true,
-                )
-            }
-
-            if (approval.preview.isNotBlank()) {
-                Spacer(Modifier.height(Spacing.md))
-                val previewShape = RoundedCornerShape(Radius.sm)
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(previewShape)
-                        .background(CodeBg)
-                        .border(Stroke.hairline, OutlineSubtle, previewShape)
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = Spacing.md, vertical = Spacing.sm)
-                ) {
-                    Column {
-                        approval.preview.lines().forEach { line ->
-                            val lineColor = when {
-                                line.startsWith("+ ") -> CodeString
-                                line.startsWith("- ") -> Danger
-                                else -> TextMuted
-                            }
-                            Text(
-                                text = line,
-                                style = CodeTypography.codeSmall,
-                                color = lineColor,
-                                softWrap = false,
+                    Spacer(Modifier.height(if (isTouchPlatform) Spacing.xs else Spacing.md))
+                    Box(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        contentAlignment = Alignment.CenterEnd,
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            PillButton(label = "deny", onClick = { controller.resolveApproval(false) })
+                            PillButton(
+                                label = "approve turn",
+                                onClick = { controller.resolveApproval(approved = true, approveTurn = true) },
                             )
+                            PillButton(
+                                label = "approve",
+                                onClick = { controller.resolveApproval(approved = true, approveTurn = false) },
+                                primary = true,
+                            )
+                        }
+                    }
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = approval.title.uppercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Accent,
+                            )
+                            Spacer(Modifier.height(Spacing.xxs))
+                            Text(
+                                text = approval.detail,
+                                style = CodeTypography.codeSmall,
+                                color = TextPrimary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(Modifier.width(Spacing.md))
+                        PillButton(label = "deny", onClick = { controller.resolveApproval(false) })
+                        Spacer(Modifier.width(Spacing.sm))
+                        PillButton(
+                            label = "approve turn",
+                            onClick = { controller.resolveApproval(approved = true, approveTurn = true) },
+                        )
+                        Spacer(Modifier.width(Spacing.sm))
+                        PillButton(
+                            label = "approve",
+                            onClick = { controller.resolveApproval(approved = true, approveTurn = false) },
+                            primary = true,
+                        )
+                    }
+                }
+
+                if (approval.preview.isNotBlank()) {
+                    Spacer(Modifier.height(Spacing.md))
+                    val previewShape = RoundedCornerShape(Radius.sm)
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(previewShape)
+                            .background(CodeBg)
+                            .border(Stroke.hairline, OutlineSubtle, previewShape)
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = Spacing.md, vertical = Spacing.sm)
+                    ) {
+                        Column {
+                            approval.preview.lines().forEach { line ->
+                                val lineColor = when {
+                                    line.startsWith("+ ") -> CodeString
+                                    line.startsWith("- ") -> Danger
+                                    else -> TextMuted
+                                }
+                                Text(
+                                    text = line,
+                                    style = CodeTypography.codeSmall,
+                                    color = lineColor,
+                                    softWrap = false,
+                                )
+                            }
                         }
                     }
                 }
@@ -680,48 +777,108 @@ private fun ErrorBanner(
         border = BorderStroke(Stroke.hairline, Danger.copy(alpha = 0.35f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(
-            Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md),
-            verticalAlignment = Alignment.CenterVertically,
+        BoxWithConstraints(
+            Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = Spacing.lg,
+                    end = if (isTouchPlatform) Spacing.sm else Spacing.lg,
+                    top = Spacing.md,
+                    bottom = if (isTouchPlatform) Spacing.xs else Spacing.md,
+                )
         ) {
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodySmall,
-                color = Danger,
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(Spacing.md))
-            if (showSettings) {
-                Text(
-                    text = "settings",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Accent,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(Radius.xs))
-                        .clickable(onClick = onOpenSettings)
-                        .padding(horizontal = Spacing.sm, vertical = Spacing.xxs),
-                )
+            val stacked = maxWidth < 460.dp
+            if (stacked) {
+                Column(Modifier.fillMaxWidth()) {
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Danger,
+                        modifier = Modifier.padding(end = Spacing.sm),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (showSettings) {
+                            CompactTextAction(
+                                label = "settings",
+                                onClick = onOpenSettings,
+                                color = Accent,
+                                style = MaterialTheme.typography.labelMedium,
+                                minTouchWidth = TouchTokens.actionMinSize,
+                                minTouchHeight = TouchTokens.actionMinSize,
+                                visualPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xs),
+                            )
+                        }
+                        if (showRetry) {
+                            CompactTextAction(
+                                label = "retry",
+                                onClick = onRetry,
+                                color = Accent,
+                                style = MaterialTheme.typography.labelMedium,
+                                minTouchWidth = TouchTokens.actionMinSize,
+                                minTouchHeight = TouchTokens.actionMinSize,
+                                visualPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xs),
+                            )
+                        }
+                        CompactTextAction(
+                            label = "dismiss",
+                            onClick = onDismiss,
+                            color = Danger,
+                            style = MaterialTheme.typography.labelMedium,
+                            minTouchWidth = TouchTokens.actionMinSize,
+                            minTouchHeight = TouchTokens.actionMinSize,
+                            visualPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xs),
+                        )
+                    }
+                }
+            } else {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Danger,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(Spacing.md))
+                    if (showSettings) {
+                        CompactTextAction(
+                            label = "settings",
+                            onClick = onOpenSettings,
+                            color = Accent,
+                            style = MaterialTheme.typography.labelMedium,
+                            minTouchWidth = TouchTokens.actionMinSize,
+                            minTouchHeight = TouchTokens.actionMinSize,
+                            visualPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xxs),
+                        )
+                    }
+                    if (showRetry) {
+                        CompactTextAction(
+                            label = "retry",
+                            onClick = onRetry,
+                            color = Accent,
+                            style = MaterialTheme.typography.labelMedium,
+                            minTouchWidth = TouchTokens.actionMinSize,
+                            minTouchHeight = TouchTokens.actionMinSize,
+                            visualPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xxs),
+                        )
+                    }
+                    CompactTextAction(
+                        label = "dismiss",
+                        onClick = onDismiss,
+                        color = Danger,
+                        style = MaterialTheme.typography.labelMedium,
+                        minTouchWidth = TouchTokens.actionMinSize,
+                        minTouchHeight = TouchTokens.actionMinSize,
+                        visualPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xxs),
+                    )
+                }
             }
-            if (showRetry) {
-                Text(
-                    text = "retry",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Accent,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(Radius.xs))
-                        .clickable(onClick = onRetry)
-                        .padding(horizontal = Spacing.sm, vertical = Spacing.xxs),
-                )
-            }
-            Text(
-                text = "dismiss",
-                style = MaterialTheme.typography.labelMedium,
-                color = Danger,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(Radius.xs))
-                    .clickable(onClick = onDismiss)
-                    .padding(horizontal = Spacing.sm, vertical = Spacing.xxs),
-            )
         }
     }
 }

@@ -12,6 +12,8 @@ actual val platformLabel: String = "Desktop"
 
 actual val supportsAgentTools: Boolean = true
 
+actual val isTouchPlatform: Boolean = false
+
 actual suspend fun openDirectoryPicker(initialPath: String): String? = withContext(Dispatchers.Swing) {
     val chooser = JFileChooser().apply {
         fileSelectionMode = JFileChooser.DIRECTORIES_ONLY

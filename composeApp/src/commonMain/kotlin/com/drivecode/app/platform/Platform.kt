@@ -9,6 +9,9 @@ expect val platformLabel: String
 /** Desktop builds can read, write and run commands inside a project folder. */
 expect val supportsAgentTools: Boolean
 
+/** Touch-first mobile platforms reserve larger hit areas around compact controls. */
+expect val isTouchPlatform: Boolean
+
 /** A single user-visible terminal/desktop shell. */
 expect suspend fun openDirectoryPicker(initialPath: String): String?
 

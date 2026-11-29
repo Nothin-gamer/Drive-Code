@@ -1,17 +1,38 @@
 package com.drivecode.app.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
+import androidx.compose.material3.Surface as M3Surface
+import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.semantics.Role as SemanticsRole
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.drivecode.app.platform.isTouchPlatform
 
 // Core neutral surfaces (subtle elevation steps for low visual weight)
 val Bg = Color(0xFF090B0F)
@@ -72,8 +93,15 @@ object Stroke {
 object LayoutTokens {
     val sidebarWidth = 236.dp
     val topBarHeight = 46.dp
+    val topBarTouchHeight = 52.dp
     val chatMaxWidth = 820.dp
     val settingsMaxWidth = 580.dp
+}
+
+/** Minimum interactive hit areas applied on touch platforms while keeping painted surfaces compact. */
+object TouchTokens {
+    val buttonMinSize = 48.dp
+    val actionMinSize = 44.dp
 }
 
 object CodeTypography {
@@ -203,4 +231,107 @@ fun DriveCodeTheme(content: @Composable () -> Unit) {
         shapes = driveCodeShapes,
         content = content,
     )
+}
+
+/**
+ * Renders a compact visual surface inside a touch-friendly hit box on Android,
+ * while staying tightly sized on desktop.
+ */
+@Composable
+fun CompactTouchSurface(
+    onClick: () -> Unit,
+    shape: Shape,
+    color: Color,
+    modifier: Modifier = Modifier,
+    border: BorderStroke? = null,
+    enabled: Boolean = true,
+    fillVisualWidth: Boolean = false,
+    minTouchWidth: Dp = TouchTokens.buttonMinSize,
+    minTouchHeight: Dp = TouchTokens.buttonMinSize,
+    contentAlignment: Alignment = Alignment.Center,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val targetWidth = if (isTouchPlatform) minTouchWidth else Dp.Unspecified
+    val targetHeight = if (isTouchPlatform) minTouchHeight else Dp.Unspecified
+
+    Box(
+        modifier = modifier
+            .defaultMinSize(minWidth = targetWidth, minHeight = targetHeight)
+            .clickable(
+                enabled = enabled,
+                role = SemanticsRole.Button,
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            ),
+        contentAlignment = contentAlignment,
+    ) {
+        M3Surface(
+            color = color,
+            shape = shape,
+            border = border,
+            modifier = if (fillVisualWidth) Modifier.fillMaxWidth() else Modifier,
+        ) {
+            Box(
+                modifier = Modifier
+                    .indication(interactionSource, LocalIndication.current)
+                    .padding(contentPadding),
+                contentAlignment = Alignment.Center,
+                content = content,
+            )
+        }
+    }
+}
+
+/**
+ * Borderless compact text action with a comfortable touch hit area on Android.
+ */
+@Composable
+fun CompactTextAction(
+    label: String,
+    onClick: () -> Unit,
+    color: Color,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.labelLarge,
+    enabled: Boolean = true,
+    minTouchWidth: Dp = TouchTokens.actionMinSize,
+    minTouchHeight: Dp = TouchTokens.actionMinSize,
+    visualPadding: PaddingValues = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xs),
+    visualShape: Shape = RoundedCornerShape(Radius.xs),
+    contentAlignment: Alignment = Alignment.Center,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val targetWidth = if (isTouchPlatform) minTouchWidth else Dp.Unspecified
+    val targetHeight = if (isTouchPlatform) minTouchHeight else Dp.Unspecified
+
+    Box(
+        modifier = modifier
+            .defaultMinSize(minWidth = targetWidth, minHeight = targetHeight)
+            .clickable(
+                enabled = enabled,
+                role = SemanticsRole.Button,
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            ),
+        contentAlignment = contentAlignment,
+    ) {
+        Box(
+            modifier = Modifier
+                .clip(visualShape)
+                .indication(interactionSource, LocalIndication.current)
+                .padding(visualPadding),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = style,
+                color = color,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
 }

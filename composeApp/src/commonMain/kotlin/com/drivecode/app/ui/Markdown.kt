@@ -2,12 +2,12 @@ package com.drivecode.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import com.drivecode.app.platform.isTouchPlatform
 import kotlinx.coroutines.delay
 
 sealed interface MdBlock {
@@ -415,7 +416,12 @@ fun CodeBlock(language: String, code: String) {
             Modifier
                 .fillMaxWidth()
                 .background(Surface)
-                .padding(horizontal = Spacing.md, vertical = 5.dp),
+                .padding(
+                    start = Spacing.md,
+                    end = if (isTouchPlatform) Spacing.xs else Spacing.md,
+                    top = if (isTouchPlatform) 0.dp else 5.dp,
+                    bottom = if (isTouchPlatform) 0.dp else 5.dp,
+                ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -425,17 +431,18 @@ fun CodeBlock(language: String, code: String) {
                 color = TextMuted,
             )
             Spacer(Modifier.weight(1f))
-            Text(
-                text = if (copied) "copied" else "copy",
-                style = MaterialTheme.typography.labelSmall,
+            CompactTextAction(
+                label = if (copied) "copied" else "copy",
+                onClick = {
+                    clipboard.setText(AnnotatedString(code))
+                    copied = true
+                },
                 color = if (copied) Accent else TextMuted,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(Radius.xs))
-                    .clickable {
-                        clipboard.setText(AnnotatedString(code))
-                        copied = true
-                    }
-                    .padding(horizontal = Spacing.sm, vertical = Spacing.xxs),
+                style = MaterialTheme.typography.labelSmall,
+                minTouchWidth = TouchTokens.buttonMinSize,
+                minTouchHeight = TouchTokens.actionMinSize,
+                visualPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xxs),
+                contentAlignment = Alignment.CenterEnd,
             )
         }
         HorizontalDivider(thickness = Stroke.hairline, color = OutlineSubtle)
