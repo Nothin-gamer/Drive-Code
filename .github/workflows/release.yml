@@ -1,0 +1,129 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish, for example v1.0.0'
+        required: true
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  android:
+    name: Android package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Build debug package
+        run: ./gradlew :composeApp:assembleDebug --no-daemon --stacktrace
+
+      - name: Collect package
+        run: |
+          apk=$(find composeApp/build/outputs/apk -name '*.apk' -type f | head -n 1)
+          if [ -z "$apk" ]; then echo "No package produced"; exit 1; fi
+          mkdir -p assets
+          cp "$apk" "assets/DriveCode-$TAG.apk"
+          ls -lh assets
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-package
+          path: assets/*
+          if-no-files-found: error
+
+  windows:
+    name: Windows installer
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Prepare WiX Toolset
+        shell: pwsh
+        run: |
+          function Find-Wix {
+            Get-ChildItem 'C:\Program Files (x86)' -Directory -Filter 'WiX Toolset*' -ErrorAction SilentlyContinue |
+              Sort-Object Name -Descending |
+              ForEach-Object { Join-Path $_.FullName 'bin' } |
+              Where-Object { Test-Path (Join-Path $_ 'candle.exe') } |
+              Select-Object -First 1
+          }
+
+          $wix = Find-Wix
+          if (-not $wix) {
+            choco install wixtoolset --version=3.14.1 -y --no-progress
+            $wix = Find-Wix
+          }
+          if (-not $wix) {
+            choco install wixtoolset -y --no-progress
+            $wix = Find-Wix
+          }
+          if (-not $wix) {
+            throw 'WiX Toolset could not be located'
+          }
+          $wix | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          Write-Host "Using WiX at $wix"
+
+      - name: Build installer
+        shell: bash
+        run: ./gradlew :composeApp:packageExe --no-daemon --stacktrace
+
+      - name: Collect installer
+        shell: bash
+        run: |
+          exe=$(find composeApp/build/compose/binaries/main/exe -name '*.exe' -type f | head -n 1)
+          if [ -z "$exe" ]; then echo "No installer produced"; exit 1; fi
+          mkdir -p assets
+          cp "$exe" "assets/DriveCode-$TAG.exe"
+          ls -lh assets
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: assets/*
+          if-no-files-found: error
+
+  publish:
+    name: Publish release
+    needs:
+      - android
+      - windows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+
+      - name: Attach files to release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ls -lh assets
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" \
+            --title "$TAG" \
+            --target "$GITHUB_SHA" \
+            --notes "Drive Code $TAG"$'\n\n'"Windows installer for the desktop app and the Android package."
+          gh release upload "$TAG" assets/* --clobber
+          gh release view "$TAG" --json assets --jq '.assets[].name'
