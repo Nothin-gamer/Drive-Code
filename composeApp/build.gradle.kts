@@ -9,6 +9,28 @@ plugins {
     id("com.android.application")
 }
 
+// The release tag feeds this in, for example -PdriveCodeVersion=1.2.0
+val releaseVersion = (findProperty("driveCodeVersion") as String?)
+    ?.trim()
+    ?.removePrefix("v")
+    ?.takeIf { it.isNotEmpty() }
+    ?: "1.0.0"
+
+val releaseNumbers = releaseVersion
+    .split(Regex("[^0-9]+"))
+    .filter { it.isNotEmpty() }
+    .map { it.toInt() }
+
+require(releaseNumbers.isNotEmpty()) {
+    "Version '$releaseVersion' needs at least a major number, for example 1.2.0"
+}
+
+val releaseMajor = releaseNumbers.getOrElse(0) { 0 }
+val releaseMinor = releaseNumbers.getOrElse(1) { 0 }
+val releasePatch = releaseNumbers.getOrElse(2) { 0 }
+val releaseVersionCode = releaseMajor * 1_000_000 + releaseMinor * 1_000 + releasePatch
+val releasePackageVersion = "$releaseMajor.$releaseMinor.$releasePatch"
+
 kotlin {
     androidTarget {
         compilerOptions {
@@ -61,8 +83,8 @@ android {
         applicationId = "com.drivecode.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = releaseVersionCode
+        versionName = releaseVersion
     }
 
     buildFeatures {
@@ -92,7 +114,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "DriveCode"
-            packageVersion = "1.0.0"
+            packageVersion = releasePackageVersion
             description = "Drive Code - coding agent for Windows and Android"
             vendor = "Drive Code"
 

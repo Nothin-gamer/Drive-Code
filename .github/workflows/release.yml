@@ -18,8 +18,26 @@ env:
   TAG: ${{ github.event.inputs.tag || github.ref_name }}
 
 jobs:
+  version:
+    name: Resolve version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - name: Read version from tag
+        id: read
+        run: |
+          version="${TAG#v}"
+          if ! printf '%s' "$version" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z]+)*$'; then
+            echo "Tag '$TAG' is not a version like v1.2.0" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Release version is $version"
+
   android:
     name: Android package
+    needs: version
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -31,14 +49,14 @@ jobs:
           cache: gradle
 
       - name: Build debug package
-        run: ./gradlew :composeApp:assembleDebug --no-daemon --stacktrace
+        run: ./gradlew :composeApp:assembleDebug -PdriveCodeVersion=${{ needs.version.outputs.version }} --no-daemon --stacktrace
 
       - name: Collect package
         run: |
           apk=$(find composeApp/build/outputs/apk -name '*.apk' -type f | head -n 1)
           if [ -z "$apk" ]; then echo "No package produced"; exit 1; fi
           mkdir -p assets
-          cp "$apk" "assets/DriveCode-$TAG.apk"
+          cp "$apk" "assets/DriveCode-${{ needs.version.outputs.version }}.apk"
           ls -lh assets
 
       - uses: actions/upload-artifact@v4
@@ -49,6 +67,7 @@ jobs:
 
   windows:
     name: Windows installer
+    needs: version
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -87,7 +106,7 @@ jobs:
 
       - name: Build installer
         shell: bash
-        run: ./gradlew :composeApp:packageExe --no-daemon --stacktrace
+        run: ./gradlew :composeApp:packageExe -PdriveCodeVersion=${{ needs.version.outputs.version }} --no-daemon --stacktrace
 
       - name: Collect installer
         shell: bash
@@ -95,7 +114,7 @@ jobs:
           exe=$(find composeApp/build/compose/binaries/main/exe -name '*.exe' -type f | head -n 1)
           if [ -z "$exe" ]; then echo "No installer produced"; exit 1; fi
           mkdir -p assets
-          cp "$exe" "assets/DriveCode-$TAG.exe"
+          cp "$exe" "assets/DriveCode-${{ needs.version.outputs.version }}.exe"
           ls -lh assets
 
       - uses: actions/upload-artifact@v4
@@ -107,6 +126,7 @@ jobs:
   publish:
     name: Publish release
     needs:
+      - version
       - android
       - windows
     runs-on: ubuntu-latest
