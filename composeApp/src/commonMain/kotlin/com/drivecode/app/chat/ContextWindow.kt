@@ -127,7 +127,7 @@ object ContextWindow {
         }
 
         var dropped = 0
-        var kept = trimmed
+        var kept: List<ChatMessage> = trimmed
         if (systemTokens + sizeOf(trimmed) > budget) {
             // Stage two: leave out the oldest turns, never the newest one.
             val turns = splitTurns(trimmed).toMutableList()
