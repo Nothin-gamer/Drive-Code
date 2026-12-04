@@ -30,7 +30,7 @@ The loop stops after `maxSteps` (default 12, configurable 1–30 in Settings) to
 
 Long threads do not grow without a limit. The app estimates each request at about four characters per token, always keeps the current turn, shortens the oldest tool output first and only then leaves the oldest turns out. The window comes from the model by default and can be overridden in Settings.
 
-The top bar shows a live context meter. Tap it for the window use and the point where the thread is compacted, a Compact button that trims the stored thread now, cumulative input, cached input, output and reasoning output reported by the provider, and the compaction history.
+The top bar shows a live context meter. Tap it for the window use and the point where the thread is compacted, a Compact button that keeps older messages in the chat but leaves them out of the next requests (Restore puts them back), cumulative input, cached input, output and reasoning output reported by the provider, and the compaction history. Compacting never deletes messages.
 
 ## Phone control (Android drives the PC)
 

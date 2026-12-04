@@ -56,6 +56,7 @@ data class RemoteSnapshot(
     val contextUsed: Int = 0,
     val contextReserve: Int = 0,
     val contextMessages: Int = 0,
+    val contextArchived: Int = 0,
     val contextStubbed: Int = 0,
     val contextDropped: Int = 0,
     val contextLastInput: Int = 0,
@@ -87,6 +88,7 @@ data class RemoteCommand(
         const val REGENERATE = "regenerate"
         const val DISMISS = "dismiss"
         const val COMPACT = "compact"
+        const val RESTORE = "restore"
     }
 }
 
@@ -128,6 +130,7 @@ fun ChatUiState.toRemoteSnapshot(host: String): RemoteSnapshot {
         contextUsed = context.used,
         contextReserve = context.reserve,
         contextMessages = context.messages,
+        contextArchived = context.archived,
         contextStubbed = context.stubbed,
         contextDropped = context.dropped,
         contextLastInput = context.lastInput,
@@ -148,6 +151,7 @@ fun RemoteSnapshot.toContextInfo(): ContextInfo = ContextInfo(
     used = contextUsed,
     reserve = contextReserve,
     messages = contextMessages,
+    archived = contextArchived,
     stubbed = contextStubbed,
     dropped = contextDropped,
     lastInput = contextLastInput,

@@ -119,6 +119,7 @@ actual class RemoteHost actual constructor(private val controller: ChatControlle
             RemoteCommand.APPROVAL -> controller.resolveApproval(command.approved, command.approveTurn)
             RemoteCommand.DISMISS -> controller.dismissError()
             RemoteCommand.COMPACT -> controller.compactThread()
+            RemoteCommand.RESTORE -> controller.restoreCompacted()
             else -> Unit
         }
     }

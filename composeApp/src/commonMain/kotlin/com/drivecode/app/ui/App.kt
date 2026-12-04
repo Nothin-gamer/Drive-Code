@@ -322,6 +322,9 @@ fun DriveCodeApp(controller: ChatController = remember { ChatController() }) {
                         onCompact = {
                             if (activeSnapshot != null) remote.compact() else controller.compactThread()
                         },
+                        onRestore = {
+                            if (activeSnapshot != null) remote.restore() else controller.restoreCompacted()
+                        },
                         modifier = Modifier
                             .align(Alignment.Center)
                             .fillMaxWidth(0.92f)

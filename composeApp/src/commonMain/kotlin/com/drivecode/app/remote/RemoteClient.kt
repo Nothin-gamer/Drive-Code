@@ -114,6 +114,8 @@ class RemoteClient {
 
     fun compact() = enqueue(RemoteCommand(RemoteCommand.COMPACT))
 
+    fun restore() = enqueue(RemoteCommand(RemoteCommand.RESTORE))
+
     fun resolveApproval(approved: Boolean, approveTurn: Boolean = false) {
         enqueue(RemoteCommand(RemoteCommand.APPROVAL, approved = approved, approveTurn = approveTurn))
     }

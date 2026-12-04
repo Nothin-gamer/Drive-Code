@@ -44,6 +44,8 @@ data class Conversation(
     val lastOutputTokens: Int = 0,
     val compactions: Int = 0,
     val lastCompaction: String = "",
+    /** Leading messages kept in the chat but left out of model requests. */
+    val compactedMessages: Int = 0,
 )
 
 @Serializable

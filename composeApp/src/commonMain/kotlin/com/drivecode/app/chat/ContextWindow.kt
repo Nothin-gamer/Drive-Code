@@ -13,6 +13,8 @@ data class ContextInfo(
     val used: Int = 0,
     val reserve: Int = 0,
     val messages: Int = 0,
+    /** Messages kept in the chat but not sent with requests. */
+    val archived: Int = 0,
     val stubbed: Int = 0,
     val dropped: Int = 0,
     val lastInput: Int = 0,

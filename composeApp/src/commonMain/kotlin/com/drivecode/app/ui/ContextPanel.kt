@@ -40,6 +40,7 @@ fun ContextPanel(
     info: ContextInfo,
     canCompact: Boolean,
     onCompact: () -> Unit,
+    onRestore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val sectionTitle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
@@ -114,6 +115,30 @@ fun ContextPanel(
                     minTouchHeight = TouchTokens.actionMinSize,
                     visualPadding = PaddingValues(horizontal = Spacing.xs, vertical = Spacing.xxs),
                 )
+            }
+
+            if (info.archived > 0) {
+                Spacer(Modifier.height(Spacing.xs))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "${info.archived} message" +
+                            (if (info.archived == 1) "" else "s") +
+                            " archived · still in this chat",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    CompactTextAction(
+                        label = "Restore",
+                        onClick = onRestore,
+                        enabled = canCompact,
+                        color = if (canCompact) Accent else TextSubtle,
+                        style = MaterialTheme.typography.bodySmall,
+                        minTouchWidth = TouchTokens.actionMinSize,
+                        minTouchHeight = TouchTokens.actionMinSize,
+                        visualPadding = PaddingValues(horizontal = Spacing.xs, vertical = Spacing.xxs),
+                    )
+                }
             }
 
             Spacer(Modifier.height(Spacing.md))

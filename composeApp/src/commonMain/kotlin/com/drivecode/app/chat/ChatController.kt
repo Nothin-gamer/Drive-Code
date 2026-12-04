@@ -292,7 +292,9 @@ class ChatController(
             val text = StringBuilder()
             val calls = mutableListOf<ToolCall>()
 
+            val archived = conversation.compactedMessages.coerceIn(0, conversation.messages.size)
             val history = conversation.messages
+                .drop(archived)
                 .dropLast(1)
                 .filter { it.content.isNotBlank() || it.toolCalls.isNotEmpty() }
 
@@ -315,6 +317,7 @@ class ChatController(
                 totalReasoning = conversation.reasoningOutputTokens,
                 compactions = conversation.compactions,
                 lastCompaction = conversation.lastCompaction,
+                archived = archived,
                 measured = conversation.lastInputTokens > 0,
             )
             publish()
@@ -524,7 +527,7 @@ class ChatController(
             parts += "${info.stubbed} output" + if (info.stubbed == 1) " shortened" else "s shortened"
         }
         if (info.dropped > 0) {
-            parts += "${info.dropped} turn" + if (info.dropped == 1) " dropped" else "s dropped"
+            parts += "${info.dropped} turn" + if (info.dropped == 1) " left out" else "s left out"
         }
         val text = if (parts.isEmpty()) "nothing to compact" else parts.joinToString(" · ")
         return "$text · ${formatUsage(info.used)}"
@@ -539,8 +542,10 @@ class ChatController(
     /** Re-measures the stored thread so the meter matches the next request. */
     private fun measureContext() {
         val conversation = active
+        val messages = conversation?.messages.orEmpty()
+        val archived = conversation?.compactedMessages?.coerceIn(0, messages.size) ?: 0
         val plan = ContextWindow.build(
-            messages = conversation?.messages.orEmpty(),
+            messages = messages.drop(archived),
             systemPrompt = settings.systemPrompt,
             limit = resolvedLimit(),
         )
@@ -554,6 +559,7 @@ class ChatController(
             totalReasoning = conversation?.reasoningOutputTokens ?: 0L,
             compactions = conversation?.compactions ?: 0,
             lastCompaction = conversation?.lastCompaction.orEmpty(),
+            archived = archived,
             measured = lastInput > 0,
         )
     }
@@ -564,14 +570,46 @@ class ChatController(
         val conversation = active ?: return
         if (conversation.messages.isEmpty()) return
 
-        val plan = ContextWindow.build(conversation.messages, settings.systemPrompt, resolvedLimit())
-        val changed = plan.messages.size != conversation.messages.size || plan.info.stubbed > 0
-        val summary = compactionSummary(plan.info)
+        val all = conversation.messages
+        val archivedBefore = conversation.compactedMessages.coerceIn(0, all.size)
+        val remaining = all.drop(archivedBefore)
+        if (remaining.isEmpty()) return
+
+        // Leave at most half the window for the model, so the action frees room.
+        val target = (resolvedLimit() * COMPACT_TARGET_SHARE).toInt().coerceAtLeast(2_000)
+        val plan = ContextWindow.build(remaining, settings.systemPrompt, target)
+        val archivedNow = remaining.size - plan.messages.size
+
+        val updated = if (archivedNow <= 0) {
+            conversation.copy(
+                lastCompaction = "nothing to compact · ${formatUsage(plan.info.used)}",
+                updatedAt = nowMillis(),
+            )
+        } else {
+            val label = "$archivedNow message" + if (archivedNow == 1) "" else "s"
+            conversation.copy(
+                compactedMessages = archivedBefore + archivedNow,
+                compactions = conversation.compactions + 1,
+                lastCompaction = "$label archived · ${formatUsage(plan.info.used)}",
+                updatedAt = nowMillis(),
+            )
+        }
+        active = updated
+        replace(updated)
+        store.saveConversation(updated)
+        measureContext()
+        publish()
+    }
+
+    /** Brings archived messages back into requests without touching the transcript. */
+    fun restoreCompacted() {
+        if (_state.value.isStreaming) return
+        val conversation = active ?: return
+        if (conversation.compactedMessages == 0) return
 
         val updated = conversation.copy(
-            messages = if (changed) plan.messages else conversation.messages,
-            compactions = if (changed) conversation.compactions + 1 else conversation.compactions,
-            lastCompaction = summary,
+            compactedMessages = 0,
+            lastCompaction = "restored · full thread",
             updatedAt = nowMillis(),
         )
         active = updated
@@ -640,3 +678,6 @@ private fun AppSettings.normalizedPhoneSettings(): AppSettings {
         copy(phoneControlPort = port, phoneControlCode = fixedCode)
     }
 }
+
+/** Share of the window a manual compact leaves for the thread. */
+private const val COMPACT_TARGET_SHARE = 0.5
