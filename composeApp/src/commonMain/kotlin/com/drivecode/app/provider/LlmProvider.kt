@@ -32,6 +32,7 @@ data class LlmRequest(
 sealed interface LlmEvent {
     data class Text(val delta: String) : LlmEvent
     data class ToolCalls(val calls: List<ToolCall>) : LlmEvent
+    data class Usage(val inputTokens: Int, val outputTokens: Int) : LlmEvent
     data class Done(val stopReason: String? = null) : LlmEvent
 }
 

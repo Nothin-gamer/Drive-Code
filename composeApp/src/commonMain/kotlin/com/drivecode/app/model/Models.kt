@@ -35,7 +35,11 @@ data class Conversation(
     val messages: List<ChatMessage> = emptyList(),
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
-    val workspace: String = ""
+    val workspace: String = "",
+    val inputTokens: Long = 0L,
+    val outputTokens: Long = 0L,
+    val lastInputTokens: Int = 0,
+    val lastOutputTokens: Int = 0,
 )
 
 @Serializable
@@ -104,6 +108,8 @@ data class AppSettings(
     val agentEnabled: Boolean = true,
     val workspacePath: String = "",
     val maxSteps: Int = 12,
+    /** 0 keeps the per-model default; anything else is the window used for the meter. */
+    val contextLimit: Int = 0,
     val phoneControlEnabled: Boolean = false,
     val phoneControlPort: Int = DEFAULT_REMOTE_PORT,
     val phoneControlCode: String = "",

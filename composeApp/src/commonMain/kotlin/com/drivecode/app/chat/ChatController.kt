@@ -58,6 +58,7 @@ data class ChatUiState(
     val error: String? = null,
     val pendingApproval: PendingApproval? = null,
     val toolsAvailable: Boolean = false,
+    val context: ContextInfo = ContextInfo(),
     val phoneControl: RemoteHostStatus = RemoteHostStatus(),
 )
 
@@ -77,11 +78,13 @@ class ChatController(
     private var toolRunner: ToolRunner? = null
     private var job: Job? = null
     private var approval: CompletableDeferred<ApprovalDecision>? = null
+    private var contextInfo: ContextInfo = ContextInfo()
 
     init {
         conversations += store.loadConversations()
         active = conversations.maxByOrNull { it.updatedAt } ?: conversations.firstOrNull()
         refreshToolRunner()
+        measureContext()
         publish()
         applyPhoneControl()
     }
@@ -89,6 +92,7 @@ class ChatController(
     fun newChat() {
         if (_state.value.isStreaming) return
         active = null
+        measureContext()
         _state.update { it.copy(error = null, status = "") }
         publish()
     }
@@ -96,6 +100,7 @@ class ChatController(
     fun selectConversation(id: String) {
         if (_state.value.isStreaming) return
         active = conversations.firstOrNull { it.id == id }
+        measureContext()
         _state.update { it.copy(error = null) }
         publish()
     }
@@ -117,6 +122,7 @@ class ChatController(
         store.deleteConversation(id)
         conversations.removeAll { it.id == id }
         if (active?.id == id) active = conversations.maxByOrNull { it.updatedAt }
+        measureContext()
         publish()
     }
 
@@ -125,6 +131,7 @@ class ChatController(
         store.saveSettings(settings)
         refreshToolRunner()
         applyPhoneControl()
+        measureContext()
         _state.update { it.copy(error = null) }
         publish()
     }
@@ -234,6 +241,7 @@ class ChatController(
                 _state.update { it.copy(isStreaming = false, pendingApproval = null, status = "") }
                 approval = null
                 job = null
+                measureContext()
                 publish()
             }
         }
@@ -287,9 +295,19 @@ class ChatController(
                 .dropLast(1)
                 .filter { it.content.isNotBlank() || it.toolCalls.isNotEmpty() }
 
+            val plan = ContextWindow.build(history, settings.systemPrompt, resolvedLimit())
+            contextInfo = plan.info.copy(
+                lastInput = conversation.lastInputTokens,
+                lastOutput = conversation.lastOutputTokens,
+                totalInput = conversation.inputTokens,
+                totalOutput = conversation.outputTokens,
+                measured = conversation.lastInputTokens > 0,
+            )
+            publish()
+
             provider.stream(
                 LlmRequest(
-                    messages = history,
+                    messages = plan.messages,
                     systemPrompt = settings.systemPrompt,
                     tools = specs,
                 )
@@ -301,10 +319,35 @@ class ChatController(
                             placeholder.copy(content = text.toString())
                         )
                         active = conversation
+                        contextInfo = contextInfo.copy(
+                            used = contextInfo.used + ContextWindow.estimateTokens(event.delta)
+                        )
                         publish()
                     }
 
                     is LlmEvent.ToolCalls -> calls += event.calls
+
+                    is LlmEvent.Usage -> {
+                        conversation = conversation.copy(
+                            inputTokens = conversation.inputTokens + event.inputTokens,
+                            outputTokens = conversation.outputTokens + event.outputTokens,
+                            lastInputTokens = event.inputTokens,
+                            lastOutputTokens = event.outputTokens,
+                        )
+                        active = conversation
+                        replace(conversation)
+                        store.saveConversation(conversation)
+                        contextInfo = contextInfo.copy(
+                            lastInput = event.inputTokens,
+                            lastOutput = event.outputTokens,
+                            totalInput = conversation.inputTokens,
+                            totalOutput = conversation.outputTokens,
+                            measured = true,
+                            used = maxOf(contextInfo.used, event.inputTokens),
+                        )
+                        publish()
+                    }
+
                     is LlmEvent.Done -> Unit
                 }
             }
@@ -444,6 +487,30 @@ class ChatController(
         toolRunner = if (settings.agentEnabled) createToolRunner(settings.workspacePath) else null
     }
 
+    private fun resolvedLimit(): Int {
+        val override = settings.contextLimit
+        if (override in 1_000..2_000_000) return override
+        return ContextWindow.limitFor(settings.provider, settings.credential().model)
+    }
+
+    /** Re-measures the stored thread so the meter matches the next request. */
+    private fun measureContext() {
+        val conversation = active
+        val plan = ContextWindow.build(
+            messages = conversation?.messages.orEmpty(),
+            systemPrompt = settings.systemPrompt,
+            limit = resolvedLimit(),
+        )
+        val lastInput = conversation?.lastInputTokens ?: 0
+        contextInfo = plan.info.copy(
+            lastInput = lastInput,
+            lastOutput = conversation?.lastOutputTokens ?: 0,
+            totalInput = conversation?.inputTokens ?: 0L,
+            totalOutput = conversation?.outputTokens ?: 0L,
+            measured = lastInput > 0,
+        )
+    }
+
     /** Starts or stops the desktop control server when the phone settings change. */
     private fun applyPhoneControl() {
         if (!supportsAgentTools) {
@@ -486,6 +553,7 @@ class ChatController(
                 activeId = conversation?.id.orEmpty(),
                 messages = conversation?.messages.orEmpty(),
                 toolsAvailable = toolRunner != null,
+                context = contextInfo,
             )
         }
     }

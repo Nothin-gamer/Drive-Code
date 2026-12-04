@@ -26,6 +26,12 @@ Settings → toggle "Agent tools" and pick a workspace folder. Available tools:
 
 The loop stops after `maxSteps` (default 12, configurable 1–30 in Settings) tool turns. Android builds the chat only and shows "desktop only" where the tools would be.
 
+## Context
+
+Long threads do not grow without a limit. The app estimates each request at about four characters per token, always keeps the current turn, shortens the oldest tool output first and only then leaves the oldest turns out. The window comes from the model by default and can be overridden in Settings.
+
+The top bar shows a live context meter; tap it for the window size, the requested size, what was shortened, the token counts the provider reported for the last request, and thread totals.
+
 ## Phone control (Android drives the PC)
 
 No coding on the phone. Turn on Settings → Phone control on the desktop app and it hosts a small control server on the local network. On the phone, tap `pc` in the top bar, type the address the desktop shows (`192.168.x.x:8790`) and the six digit pair code. The phone then shows that machine's chat: prompts go to the desktop agent, the transcript mirrors the PC, and edits, writes and commands are approved from the phone.

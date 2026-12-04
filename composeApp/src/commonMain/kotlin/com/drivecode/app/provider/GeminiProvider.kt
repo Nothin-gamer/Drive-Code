@@ -58,6 +58,8 @@ class GeminiProvider(
 
         val calls = mutableListOf<ToolCall>()
         var stopReason: String? = null
+        var inputTokens = 0
+        var outputTokens = 0
 
         streamSse(
             url = endpoint,
@@ -68,6 +70,13 @@ class GeminiProvider(
             chunk["error"]?.let { err ->
                 val msg = runCatching { err.jsonObject.string("message") }.getOrNull()
                 throw ProviderException("Provider error: ${msg ?: err.toString().take(400)}")
+            }
+            chunk["usageMetadata"]?.let { element ->
+                val usage = runCatching { element.jsonObject }.getOrNull()
+                if (usage != null) {
+                    inputTokens = usage.int("promptTokenCount") ?: inputTokens
+                    outputTokens = usage.int("candidatesTokenCount") ?: outputTokens
+                }
             }
             val candidate = chunk["candidates"]?.let { runCatching { it.jsonArray.firstOrNull() }.getOrNull() }
                 ?.jsonObject ?: return@streamSse
@@ -91,6 +100,9 @@ class GeminiProvider(
             }
         }
 
+        if (inputTokens > 0 || outputTokens > 0) {
+            emit(LlmEvent.Usage(inputTokens, outputTokens))
+        }
         if (calls.isNotEmpty()) emit(LlmEvent.ToolCalls(calls))
         emit(LlmEvent.Done(stopReason))
     }

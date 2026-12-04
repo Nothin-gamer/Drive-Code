@@ -59,6 +59,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.drivecode.app.chat.ChatController
 import com.drivecode.app.chat.ChatUiState
+import com.drivecode.app.chat.ContextInfo
+import com.drivecode.app.chat.formatTokens
 import com.drivecode.app.model.Conversation
 import com.drivecode.app.model.Role
 import com.drivecode.app.platform.isTouchPlatform
@@ -67,6 +69,7 @@ import com.drivecode.app.platform.platformLabel
 import com.drivecode.app.platform.supportsAgentTools
 import com.drivecode.app.remote.RemoteClient
 import com.drivecode.app.remote.RemoteUiState
+import com.drivecode.app.remote.toContextInfo
 import kotlinx.coroutines.launch
 
 @Composable
@@ -77,8 +80,11 @@ fun DriveCodeApp(controller: ChatController = remember { ChatController() }) {
     var showChats by remember { mutableStateOf(false) }
     var showConnect by remember { mutableStateOf(false) }
     var showRemoteChats by remember { mutableStateOf(false) }
+    var showContext by remember { mutableStateOf(false) }
     val remote = remember { RemoteClient() }
     val remoteState by remote.state.collectAsState()
+    val activeSnapshot = remoteState.takeIf { it.connected }?.snapshot
+    val contextInfo = activeSnapshot?.toContextInfo() ?: state.context
 
     LaunchedEffect(Unit) {
         val saved = state.settings
@@ -121,6 +127,11 @@ fun DriveCodeApp(controller: ChatController = remember { ChatController() }) {
                             true
                         }
 
+                        event.key == Key.Escape && showContext -> {
+                            showContext = false
+                            true
+                        }
+
                         mod && event.key == Key.N -> {
                             controller.newChat()
                             true
@@ -157,6 +168,7 @@ fun DriveCodeApp(controller: ChatController = remember { ChatController() }) {
                         TopBar(
                             state = state,
                             remote = remoteState,
+                            context = contextInfo,
                             compact = !wide,
                             onOpenChats = { showChats = true },
                             onNewChat = controller::newChat,
@@ -164,6 +176,7 @@ fun DriveCodeApp(controller: ChatController = remember { ChatController() }) {
                             onPickFolder = ::pickFolder,
                             onOpenConnect = { showConnect = true },
                             onOpenRemoteChats = { showRemoteChats = true },
+                            onOpenContext = { showContext = true },
                         )
                         val snapshot = remoteState.snapshot
                         if (remoteState.connected && snapshot != null) {
@@ -290,6 +303,31 @@ fun DriveCodeApp(controller: ChatController = remember { ChatController() }) {
                     )
                 }
             }
+
+            if (showContext) {
+                Box(Modifier.fillMaxSize().imePadding()) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.64f))
+                            .clickable { showContext = false }
+                    )
+                    ContextPanel(
+                        info = contextInfo,
+                        provider = activeSnapshot?.provider?.takeIf { it.isNotBlank() }
+                            ?: state.settings.provider.label,
+                        model = activeSnapshot?.model?.takeIf { it.isNotBlank() }
+                            ?: state.settings.credential().model,
+                        remote = activeSnapshot != null,
+                        onDismiss = { showContext = false },
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .fillMaxWidth(0.92f)
+                            .widthIn(max = 440.dp)
+                            .fillMaxHeight(0.80f),
+                    )
+                }
+            }
         }
     }
 }
@@ -357,9 +395,64 @@ fun PillButton(
 }
 
 @Composable
+private fun ContextMeter(
+    info: ContextInfo,
+    compact: Boolean,
+    onClick: () -> Unit,
+) {
+    if (info.limit <= 0) return
+    val color = when {
+        info.fraction >= 0.85f -> Danger
+        info.fraction >= 0.65f -> CodeNumber
+        else -> Accent
+    }
+    CompactTouchSurface(
+        onClick = onClick,
+        shape = RoundedCornerShape(Radius.sm),
+        color = Color.Transparent,
+        minTouchWidth = TouchTokens.actionMinSize,
+        minTouchHeight = TouchTokens.actionMinSize,
+        contentPadding = PaddingValues(
+            horizontal = if (compact) Spacing.xs else Spacing.sm,
+            vertical = Spacing.xs,
+        ),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .width(if (compact) 26.dp else 36.dp)
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(Radius.pill))
+                    .background(Outline)
+            ) {
+                if (info.used > 0) {
+                    Box(
+                        Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(info.fraction.coerceIn(0.02f, 1f))
+                            .background(color)
+                    )
+                }
+            }
+            if (!compact) {
+                Spacer(Modifier.width(Spacing.sm))
+                Text(
+                    text = "${formatTokens(info.used)}/${formatTokens(info.limit)}",
+                    style = CodeTypography.codeSmall,
+                    color = if (info.fraction >= 0.85f) Danger else TextMuted,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun TopBar(
     state: ChatUiState,
     remote: RemoteUiState,
+    context: ContextInfo,
     compact: Boolean,
     onOpenChats: () -> Unit,
     onNewChat: () -> Unit,
@@ -367,6 +460,7 @@ private fun TopBar(
     onPickFolder: () -> Unit,
     onOpenConnect: () -> Unit,
     onOpenRemoteChats: () -> Unit,
+    onOpenContext: () -> Unit,
 ) {
     val snapshot = if (remote.connected) remote.snapshot else null
     val credential = state.settings.credential()
@@ -441,7 +535,14 @@ private fun TopBar(
                 }
             }
 
-            Spacer(Modifier.width(Spacing.xs))
+            if (state.messages.isNotEmpty() || snapshot != null) {
+                ContextMeter(
+                    info = context,
+                    compact = compact,
+                    onClick = onOpenContext,
+                )
+                Spacer(Modifier.width(Spacing.xs))
+            }
 
             if (supportsAgentTools) {
                 val folderName = remember(state.settings.workspacePath) {

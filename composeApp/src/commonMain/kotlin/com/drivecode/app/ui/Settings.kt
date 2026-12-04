@@ -40,6 +40,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.drivecode.app.chat.ChatUiState
+import com.drivecode.app.chat.ContextWindow
+import com.drivecode.app.chat.formatTokens
 import com.drivecode.app.model.AppSettings
 import com.drivecode.app.model.DEFAULT_SYSTEM_PROMPT
 import com.drivecode.app.model.ProviderKind
@@ -187,6 +189,25 @@ fun SettingsPanel(
                     items = draft.provider.modelPresets.map { it to it },
                     selected = credential.model,
                     onSelect = { model -> draft = draft.withCredential(credential.copy(model = model)) },
+                )
+
+                val autoLimit = ContextWindow.limitFor(draft.provider, credential.model)
+                Spacer(Modifier.height(if (isTouchPlatform) Spacing.xs else Spacing.md))
+                CompactField(
+                    label = "context window",
+                    value = if (draft.contextLimit > 0) draft.contextLimit.toString() else "",
+                    hint = "auto · ${formatTokens(autoLimit)}",
+                    mono = true,
+                    onChange = { typed ->
+                        val digits = typed.filter { it.isDigit() }.take(9)
+                        draft = draft.copy(contextLimit = digits.toIntOrNull() ?: 0)
+                    },
+                )
+                Spacer(Modifier.height(Spacing.xs))
+                Text(
+                    text = "Auto uses ${formatTokens(autoLimit)} tokens for this model. Older tool output is shortened first, then the oldest turns are left out of the request.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSubtle,
                 )
 
                 val hasPromptReset = draft.systemPrompt != DEFAULT_SYSTEM_PROMPT

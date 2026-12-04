@@ -51,6 +51,8 @@ class AnthropicProvider(
 
         val calls = LinkedHashMap<Int, AnthropicCallAccumulator>()
         var stopReason: String? = null
+        var inputTokens = 0
+        var outputTokens = 0
 
         streamSse(
             url = endpoint,
@@ -62,6 +64,14 @@ class AnthropicProvider(
         ) { data ->
             val event = parseSseJson(data) ?: return@streamSse
             when (event.string("type")) {
+                "message_start" -> {
+                    val usage = event["message"]?.jsonObject?.get("usage")?.jsonObject
+                    if (usage != null) {
+                        inputTokens = usage.int("input_tokens") ?: inputTokens
+                        outputTokens = usage.int("output_tokens") ?: outputTokens
+                    }
+                }
+
                 "content_block_start" -> {
                     val index = event.int("index") ?: 0
                     val block = event["content_block"]?.jsonObject
@@ -91,6 +101,9 @@ class AnthropicProvider(
 
                 "message_delta" -> {
                     stopReason = event["delta"]?.jsonObject?.string("stop_reason")
+                    event["usage"]?.jsonObject?.let { usage ->
+                        outputTokens = usage.int("output_tokens") ?: outputTokens
+                    }
                 }
 
                 "error" -> {
@@ -100,6 +113,9 @@ class AnthropicProvider(
             }
         }
 
+        if (inputTokens > 0 || outputTokens > 0) {
+            emit(LlmEvent.Usage(inputTokens, outputTokens))
+        }
         if (calls.isNotEmpty()) {
             emit(
                 LlmEvent.ToolCalls(

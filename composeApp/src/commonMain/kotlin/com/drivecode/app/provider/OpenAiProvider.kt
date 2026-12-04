@@ -2,6 +2,7 @@ package com.drivecode.app.provider
 
 import com.drivecode.app.model.Role
 import com.drivecode.app.model.ToolCall
+import com.drivecode.app.model.isLocalBaseUrl
 import com.drivecode.app.model.newId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -30,10 +31,17 @@ class OpenAiProvider(
         if (trimmed.endsWith("/chat/completions")) trimmed else "$trimmed/chat/completions"
     }
 
+    // Ask hosted endpoints for a usage block. Local servers often reject the field.
+    private val includeUsage: Boolean =
+        baseUrl.trim().startsWith("https://", ignoreCase = true) && !isLocalBaseUrl(baseUrl)
+
     override fun stream(request: LlmRequest): Flow<LlmEvent> = flow {
         val payload = buildJsonObject {
             put("model", model)
             put("stream", true)
+            if (includeUsage) {
+                put("stream_options", buildJsonObject { put("include_usage", true) })
+            }
             put("messages", buildMessages(request))
             if (request.tools.isNotEmpty()) {
                 put("tools", buildJsonArray {
@@ -63,6 +71,14 @@ class OpenAiProvider(
             val chunk = parseSseJson(data) ?: return@streamSse
             chunk["error"]?.let { err ->
                 throw ProviderException(errorMessage(err))
+            }
+            chunk["usage"]?.let { element ->
+                val usage = runCatching { element.jsonObject }.getOrNull()
+                if (usage != null) {
+                    val input = usage.int("prompt_tokens") ?: 0
+                    val output = usage.int("completion_tokens") ?: 0
+                    if (input > 0 || output > 0) emit(LlmEvent.Usage(input, output))
+                }
             }
             val choice = chunk["choices"]?.let { runCatching { it.jsonArray.firstOrNull() }.getOrNull() }
                 ?.jsonObject ?: return@streamSse

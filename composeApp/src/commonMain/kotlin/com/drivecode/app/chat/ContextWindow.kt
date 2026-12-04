@@ -1,0 +1,187 @@
+package com.drivecode.app.chat
+
+import com.drivecode.app.model.ChatMessage
+import com.drivecode.app.model.ProviderKind
+import com.drivecode.app.model.Role
+
+/**
+ * How much of the model's window the thread takes, and what had to be left out
+ * to keep the next request inside it.
+ */
+data class ContextInfo(
+    val limit: Int = 0,
+    val used: Int = 0,
+    val reserve: Int = 0,
+    val messages: Int = 0,
+    val stubbed: Int = 0,
+    val dropped: Int = 0,
+    val lastInput: Int = 0,
+    val lastOutput: Int = 0,
+    val totalInput: Long = 0L,
+    val totalOutput: Long = 0L,
+    val measured: Boolean = false,
+) {
+    val free: Int get() = (limit - used).coerceAtLeast(0)
+
+    val fraction: Float
+        get() = if (limit <= 0) 0f else (used.toFloat() / limit).coerceIn(0f, 1f)
+
+    val percent: Int get() = (fraction * 100).toInt()
+}
+
+data class ContextPlan(val messages: List<ChatMessage>, val info: ContextInfo)
+
+/**
+ * Keeps a thread inside the model window without losing the current turn.
+ *
+ * The order of attack is: shorten the oldest tool output first (the model can
+ * re-run a tool if it needs the text again), then leave out whole old turns.
+ * A turn always starts at a user message, so the trimmed history still begins
+ * with one and assistant tool calls stay paired with their results.
+ */
+object ContextWindow {
+
+    /** Tokens left for the reply so the request itself does not hit the ceiling. */
+    const val RESERVE_TOKENS = 8_000
+
+    private const val MIN_BUDGET = 2_000
+    private const val RECENT_TOOL_KEEP = 4
+    private const val STUB_AFTER_CHARS = 400
+
+    /** Rough size of a string: about four characters per token. */
+    fun estimateTokens(text: String): Int =
+        if (text.isEmpty()) 0 else (text.length + 3) / 4
+
+    fun estimateMessage(message: ChatMessage): Int {
+        var total = estimateTokens(message.content)
+        message.toolCalls.forEach { call ->
+            total += estimateTokens(call.name) + estimateTokens(call.argumentsJson)
+        }
+        return total + 4
+    }
+
+    /** Window size for a provider/model when the user has not set one. */
+    fun limitFor(provider: ProviderKind, model: String): Int {
+        val name = model.lowercase()
+        return when (provider) {
+            ProviderKind.OPENAI -> when {
+                name.contains("gpt-4.1") -> 1_047_576
+                name.contains("gpt-4o") || name.contains("gpt-4") -> 128_000
+                name.contains("o3") || name.contains("o4") -> 200_000
+                name.contains("qwen") -> 32_768
+                name.contains("llama") -> 131_072
+                else -> 128_000
+            }
+
+            ProviderKind.GEMINI -> 1_048_576
+            ProviderKind.ANTHROPIC -> 200_000
+        }
+    }
+
+    fun build(
+        messages: List<ChatMessage>,
+        systemPrompt: String,
+        limit: Int,
+        reserve: Int = RESERVE_TOKENS,
+    ): ContextPlan {
+        val systemTokens = estimateTokens(systemPrompt)
+        val budget = (limit - reserve - systemTokens).coerceAtLeast(MIN_BUDGET)
+        val full = messages.sumOf { estimateMessage(it) }
+        if (full <= budget) {
+            return ContextPlan(
+                messages = messages,
+                info = ContextInfo(
+                    limit = limit,
+                    used = systemTokens + full,
+                    reserve = reserve,
+                    messages = messages.size,
+                ),
+            )
+        }
+
+        val trimmed = messages.toMutableList()
+        var stubbed = 0
+        val toolIndexes = messages.indices.filter { messages[it].role == Role.TOOL }
+
+        fun sizeOf(list: List<ChatMessage>): Int = list.sumOf { estimateMessage(it) }
+        fun stub(index: Int): Boolean {
+            val message = trimmed[index]
+            if (message.content.length <= STUB_AFTER_CHARS) return false
+            trimmed[index] = message.copy(content = stubFor(message))
+            stubbed++
+            return true
+        }
+
+        // Stage one: shorten old tool output, newest few untouched.
+        for (index in toolIndexes.dropLast(RECENT_TOOL_KEEP)) {
+            if (systemTokens + sizeOf(trimmed) <= budget) break
+            stub(index)
+        }
+
+        // A single large turn can still overflow; shorten all but the last result.
+        if (systemTokens + sizeOf(trimmed) > budget) {
+            for (index in toolIndexes.takeLast(RECENT_TOOL_KEEP).dropLast(1).asReversed()) {
+                if (systemTokens + sizeOf(trimmed) <= budget) break
+                stub(index)
+            }
+        }
+
+        var dropped = 0
+        var kept = trimmed
+        if (systemTokens + sizeOf(trimmed) > budget) {
+            // Stage two: leave out the oldest turns, never the newest one.
+            val turns = splitTurns(trimmed).toMutableList()
+            while (turns.size > 1 && systemTokens + turns.sumOf { turn -> sizeOf(turn) } > budget) {
+                turns.removeAt(0)
+                dropped++
+            }
+            kept = turns.flatten()
+        }
+
+        return ContextPlan(
+            messages = kept,
+            info = ContextInfo(
+                limit = limit,
+                used = systemTokens + sizeOf(kept),
+                reserve = reserve,
+                messages = kept.size,
+                stubbed = stubbed,
+                dropped = dropped,
+            ),
+        )
+    }
+
+    private fun stubFor(message: ChatMessage): String {
+        val name = message.toolName ?: "tool"
+        val summary = message.toolSummary.ifBlank { "result" }
+        return "[Earlier $name output removed to save space: $summary, ${message.content.length} characters]"
+    }
+
+    private fun splitTurns(messages: List<ChatMessage>): List<List<ChatMessage>> {
+        val turns = mutableListOf<MutableList<ChatMessage>>()
+        messages.forEach { message ->
+            if (message.role == Role.USER || turns.isEmpty()) {
+                turns += mutableListOf(message)
+            } else {
+                turns.last() += message
+            }
+        }
+        return turns
+    }
+}
+
+/** Short form for meters: 980, 12.3k, 1M. */
+fun formatTokens(tokens: Long): String = when {
+    tokens >= 1_000_000 -> shortNumber(tokens / 1_000_000.0) + "M"
+    tokens >= 1_000 -> shortNumber(tokens / 1_000.0) + "k"
+    else -> tokens.toString()
+}
+
+fun formatTokens(tokens: Int): String = formatTokens(tokens.toLong())
+
+private fun shortNumber(value: Double): String {
+    val scaled = (value * 10).toLong()
+    val whole = scaled / 10
+    val decimal = scaled % 10
+    return if (decimal == 0L) whole.toString() else "$whole.$decimal"
+}

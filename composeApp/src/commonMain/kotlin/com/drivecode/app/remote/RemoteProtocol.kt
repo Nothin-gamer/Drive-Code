@@ -1,6 +1,7 @@
 package com.drivecode.app.remote
 
 import com.drivecode.app.chat.ChatUiState
+import com.drivecode.app.chat.ContextInfo
 import com.drivecode.app.model.ProviderKind
 import com.drivecode.app.model.Role
 import com.drivecode.app.model.isLocalBaseUrl
@@ -51,6 +52,17 @@ data class RemoteSnapshot(
     val messages: List<RemoteMessage> = emptyList(),
     val chats: List<RemoteChat> = emptyList(),
     val approval: RemoteApproval? = null,
+    val contextLimit: Int = 0,
+    val contextUsed: Int = 0,
+    val contextReserve: Int = 0,
+    val contextMessages: Int = 0,
+    val contextStubbed: Int = 0,
+    val contextDropped: Int = 0,
+    val contextLastInput: Int = 0,
+    val contextLastOutput: Int = 0,
+    val contextTotalInput: Long = 0L,
+    val contextTotalOutput: Long = 0L,
+    val contextMeasured: Boolean = false,
 )
 
 /** A phone instruction for the desktop app. */
@@ -107,8 +119,34 @@ fun ChatUiState.toRemoteSnapshot(host: String): RemoteSnapshot {
         approval = pendingApproval?.let {
             RemoteApproval(it.call.id, it.title, it.detail, it.preview)
         },
+        contextLimit = context.limit,
+        contextUsed = context.used,
+        contextReserve = context.reserve,
+        contextMessages = context.messages,
+        contextStubbed = context.stubbed,
+        contextDropped = context.dropped,
+        contextLastInput = context.lastInput,
+        contextLastOutput = context.lastOutput,
+        contextTotalInput = context.totalInput,
+        contextTotalOutput = context.totalOutput,
+        contextMeasured = context.measured,
     )
 }
+
+/** Turns the context numbers carried in a snapshot back into the meter model. */
+fun RemoteSnapshot.toContextInfo(): ContextInfo = ContextInfo(
+    limit = contextLimit,
+    used = contextUsed,
+    reserve = contextReserve,
+    messages = contextMessages,
+    stubbed = contextStubbed,
+    dropped = contextDropped,
+    lastInput = contextLastInput,
+    lastOutput = contextLastOutput,
+    totalInput = contextTotalInput,
+    totalOutput = contextTotalOutput,
+    measured = contextMeasured,
+)
 
 /** Six digits the desktop shows once and the phone types in. */
 fun newPairCode(): String = Random.nextInt(0, 1_000_000).toString().padStart(6, '0')
