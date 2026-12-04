@@ -60,7 +60,7 @@ actual class RemoteHost actual constructor(private val controller: ChatControlle
                             return@webSocket
                         }
                         sessions += this
-                        notify()
+                        publishStatus()
                         send(Frame.Text(AppJson.encodeToString(controller.state.value.toRemoteSnapshot(machineName))))
                         try {
                             for (frame in incoming) {
@@ -72,7 +72,7 @@ actual class RemoteHost actual constructor(private val controller: ChatControlle
                             }
                         } finally {
                             sessions -= this
-                            notify()
+                            publishStatus()
                         }
                     }
                 }
@@ -93,7 +93,7 @@ actual class RemoteHost actual constructor(private val controller: ChatControlle
                 }
             }
         }
-        notify()
+        publishStatus()
         return null
     }
 
@@ -122,7 +122,7 @@ actual class RemoteHost actual constructor(private val controller: ChatControlle
         }
     }
 
-    private fun notify() {
+    private fun publishStatus() {
         listener?.invoke(
             RemoteHostStatus(
                 running = server != null,

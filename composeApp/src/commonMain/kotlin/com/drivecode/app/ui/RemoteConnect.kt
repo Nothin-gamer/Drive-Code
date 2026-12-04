@@ -395,7 +395,7 @@ private fun RemoteField(
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = keyboard,
-                        autoCorrect = false,
+                        autoCorrectEnabled = false,
                         capitalization = KeyboardCapitalization.None,
                     ),
                     modifier = Modifier
