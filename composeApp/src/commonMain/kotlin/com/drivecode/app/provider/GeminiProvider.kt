@@ -60,6 +60,8 @@ class GeminiProvider(
         var stopReason: String? = null
         var inputTokens = 0
         var outputTokens = 0
+        var cachedTokens = 0
+        var reasoningTokens = 0
 
         streamSse(
             url = endpoint,
@@ -76,6 +78,8 @@ class GeminiProvider(
                 if (usage != null) {
                     inputTokens = usage.int("promptTokenCount") ?: inputTokens
                     outputTokens = usage.int("candidatesTokenCount") ?: outputTokens
+                    cachedTokens = usage.int("cachedContentTokenCount") ?: cachedTokens
+                    reasoningTokens = usage.int("thoughtsTokenCount") ?: reasoningTokens
                 }
             }
             val candidate = chunk["candidates"]?.let { runCatching { it.jsonArray.firstOrNull() }.getOrNull() }
@@ -101,7 +105,7 @@ class GeminiProvider(
         }
 
         if (inputTokens > 0 || outputTokens > 0) {
-            emit(LlmEvent.Usage(inputTokens, outputTokens))
+            emit(LlmEvent.Usage(inputTokens, outputTokens, cachedTokens, reasoningTokens))
         }
         if (calls.isNotEmpty()) emit(LlmEvent.ToolCalls(calls))
         emit(LlmEvent.Done(stopReason))

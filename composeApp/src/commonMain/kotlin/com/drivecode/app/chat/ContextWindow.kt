@@ -19,6 +19,10 @@ data class ContextInfo(
     val lastOutput: Int = 0,
     val totalInput: Long = 0L,
     val totalOutput: Long = 0L,
+    val totalCached: Long = 0L,
+    val totalReasoning: Long = 0L,
+    val compactions: Int = 0,
+    val lastCompaction: String = "",
     val measured: Boolean = false,
 ) {
     val free: Int get() = (limit - used).coerceAtLeast(0)
@@ -27,6 +31,11 @@ data class ContextInfo(
         get() = if (limit <= 0) 0f else (used.toFloat() / limit).coerceIn(0f, 1f)
 
     val percent: Int get() = (fraction * 100).toInt()
+
+    /** Where the next request starts leaving thread content out. */
+    val compactAt: Int get() = (limit - reserve).coerceAtLeast(0)
+
+    val threadTotal: Long get() = totalInput + totalOutput
 }
 
 data class ContextPlan(val messages: List<ChatMessage>, val info: ContextInfo)
@@ -172,16 +181,34 @@ object ContextWindow {
 
 /** Short form for meters: 980, 12.3k, 1M. */
 fun formatTokens(tokens: Long): String = when {
-    tokens >= 1_000_000 -> shortNumber(tokens / 1_000_000.0) + "M"
-    tokens >= 1_000 -> shortNumber(tokens / 1_000.0) + "k"
+    tokens >= 1_000_000 -> shortNumber(tokens / 1_000_000.0, false) + "M"
+    tokens >= 1_000 -> shortNumber(tokens / 1_000.0, false) + "k"
     else -> tokens.toString()
 }
 
 fun formatTokens(tokens: Int): String = formatTokens(tokens.toLong())
 
-private fun shortNumber(value: Double): String {
+/** Window header: 980, 128k, 1.0m. */
+fun formatWindow(tokens: Long): String = when {
+    tokens >= 1_000_000 -> shortNumber(tokens / 1_000_000.0, true) + "m"
+    tokens >= 1_000 -> shortNumber(tokens / 1_000.0, false) + "k"
+    else -> tokens.toString()
+}
+
+fun formatWindow(tokens: Int): String = formatWindow(tokens.toLong())
+
+/** Usage rows: 980, 16k, 4.7m. */
+fun formatUsage(tokens: Long): String = when {
+    tokens >= 1_000_000 -> shortNumber(tokens / 1_000_000.0, false) + "m"
+    tokens >= 1_000 -> shortNumber(tokens / 1_000.0, false) + "k"
+    else -> tokens.toString()
+}
+
+fun formatUsage(tokens: Int): String = formatUsage(tokens.toLong())
+
+private fun shortNumber(value: Double, alwaysDecimal: Boolean): String {
     val scaled = (value * 10).toLong()
     val whole = scaled / 10
     val decimal = scaled % 10
-    return if (decimal == 0L) whole.toString() else "$whole.$decimal"
+    return if (!alwaysDecimal && decimal == 0L) whole.toString() else "$whole.$decimal"
 }

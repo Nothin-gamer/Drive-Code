@@ -77,7 +77,13 @@ class OpenAiProvider(
                 if (usage != null) {
                     val input = usage.int("prompt_tokens") ?: 0
                     val output = usage.int("completion_tokens") ?: 0
-                    if (input > 0 || output > 0) emit(LlmEvent.Usage(input, output))
+                    val cached = usage["prompt_tokens_details"]
+                        ?.let { runCatching { it.jsonObject.int("cached_tokens") }.getOrNull() } ?: 0
+                    val reasoning = usage["completion_tokens_details"]
+                        ?.let { runCatching { it.jsonObject.int("reasoning_tokens") }.getOrNull() } ?: 0
+                    if (input > 0 || output > 0) {
+                        emit(LlmEvent.Usage(input, output, cached, reasoning))
+                    }
                 }
             }
             val choice = chunk["choices"]?.let { runCatching { it.jsonArray.firstOrNull() }.getOrNull() }

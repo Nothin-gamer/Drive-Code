@@ -30,7 +30,7 @@ The loop stops after `maxSteps` (default 12, configurable 1–30 in Settings) to
 
 Long threads do not grow without a limit. The app estimates each request at about four characters per token, always keeps the current turn, shortens the oldest tool output first and only then leaves the oldest turns out. The window comes from the model by default and can be overridden in Settings.
 
-The top bar shows a live context meter; tap it for the window size, the requested size, what was shortened, the token counts the provider reported for the last request, and thread totals.
+The top bar shows a live context meter. Tap it for the window use and the point where the thread is compacted, a Compact button that trims the stored thread now, cumulative input, cached input, output and reasoning output reported by the provider, and the compaction history.
 
 ## Phone control (Android drives the PC)
 

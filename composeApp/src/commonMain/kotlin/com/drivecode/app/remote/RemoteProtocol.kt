@@ -62,6 +62,10 @@ data class RemoteSnapshot(
     val contextLastOutput: Int = 0,
     val contextTotalInput: Long = 0L,
     val contextTotalOutput: Long = 0L,
+    val contextCached: Long = 0L,
+    val contextReasoning: Long = 0L,
+    val contextCompactions: Int = 0,
+    val contextLastCompaction: String = "",
     val contextMeasured: Boolean = false,
 )
 
@@ -82,6 +86,7 @@ data class RemoteCommand(
         const val SELECT = "select"
         const val REGENERATE = "regenerate"
         const val DISMISS = "dismiss"
+        const val COMPACT = "compact"
     }
 }
 
@@ -129,6 +134,10 @@ fun ChatUiState.toRemoteSnapshot(host: String): RemoteSnapshot {
         contextLastOutput = context.lastOutput,
         contextTotalInput = context.totalInput,
         contextTotalOutput = context.totalOutput,
+        contextCached = context.totalCached,
+        contextReasoning = context.totalReasoning,
+        contextCompactions = context.compactions,
+        contextLastCompaction = context.lastCompaction,
         contextMeasured = context.measured,
     )
 }
@@ -145,6 +154,10 @@ fun RemoteSnapshot.toContextInfo(): ContextInfo = ContextInfo(
     lastOutput = contextLastOutput,
     totalInput = contextTotalInput,
     totalOutput = contextTotalOutput,
+    totalCached = contextCached,
+    totalReasoning = contextReasoning,
+    compactions = contextCompactions,
+    lastCompaction = contextLastCompaction,
     measured = contextMeasured,
 )
 

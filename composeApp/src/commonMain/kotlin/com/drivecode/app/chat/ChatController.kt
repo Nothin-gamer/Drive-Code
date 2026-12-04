@@ -273,6 +273,7 @@ class ChatController(
         val specs = if (runner != null) Tools.specs else emptyList()
         val maxSteps = settings.maxSteps.coerceIn(1, 30)
         var turnAutoApproved = false
+        var trimmedThisRun = false
 
         var step = 0
         while (step < maxSteps) {
@@ -296,11 +297,24 @@ class ChatController(
                 .filter { it.content.isNotBlank() || it.toolCalls.isNotEmpty() }
 
             val plan = ContextWindow.build(history, settings.systemPrompt, resolvedLimit())
+            if (!trimmedThisRun && (plan.info.stubbed > 0 || plan.info.dropped > 0)) {
+                trimmedThisRun = true
+                conversation = conversation.copy(
+                    compactions = conversation.compactions + 1,
+                    lastCompaction = compactionSummary(plan.info),
+                )
+                active = conversation
+                replace(conversation)
+            }
             contextInfo = plan.info.copy(
                 lastInput = conversation.lastInputTokens,
                 lastOutput = conversation.lastOutputTokens,
                 totalInput = conversation.inputTokens,
                 totalOutput = conversation.outputTokens,
+                totalCached = conversation.cachedInputTokens,
+                totalReasoning = conversation.reasoningOutputTokens,
+                compactions = conversation.compactions,
+                lastCompaction = conversation.lastCompaction,
                 measured = conversation.lastInputTokens > 0,
             )
             publish()
@@ -331,6 +345,8 @@ class ChatController(
                         conversation = conversation.copy(
                             inputTokens = conversation.inputTokens + event.inputTokens,
                             outputTokens = conversation.outputTokens + event.outputTokens,
+                            cachedInputTokens = conversation.cachedInputTokens + event.cachedInputTokens,
+                            reasoningOutputTokens = conversation.reasoningOutputTokens + event.reasoningTokens,
                             lastInputTokens = event.inputTokens,
                             lastOutputTokens = event.outputTokens,
                         )
@@ -343,6 +359,8 @@ class ChatController(
                             lastOutput = event.outputTokens,
                             totalInput = conversation.inputTokens,
                             totalOutput = conversation.outputTokens,
+                            totalCached = conversation.cachedInputTokens,
+                            totalReasoning = conversation.reasoningOutputTokens,
                             measured = true,
                             used = maxOf(contextInfo.used, event.inputTokens),
                         )
@@ -488,6 +506,18 @@ class ChatController(
         toolRunner = if (settings.agentEnabled) createToolRunner(settings.workspacePath) else null
     }
 
+    private fun compactionSummary(info: ContextInfo): String {
+        val parts = mutableListOf<String>()
+        if (info.stubbed > 0) {
+            parts += "${info.stubbed} output" + if (info.stubbed == 1) " shortened" else "s shortened"
+        }
+        if (info.dropped > 0) {
+            parts += "${info.dropped} turn" + if (info.dropped == 1) " dropped" else "s dropped"
+        }
+        val text = if (parts.isEmpty()) "nothing to compact" else parts.joinToString(" · ")
+        return "$text · ${formatUsage(info.used)}"
+    }
+
     private fun resolvedLimit(): Int {
         val override = settings.contextLimit
         if (override in 1_000..2_000_000) return override
@@ -508,8 +538,35 @@ class ChatController(
             lastOutput = conversation?.lastOutputTokens ?: 0,
             totalInput = conversation?.inputTokens ?: 0L,
             totalOutput = conversation?.outputTokens ?: 0L,
+            totalCached = conversation?.cachedInputTokens ?: 0L,
+            totalReasoning = conversation?.reasoningOutputTokens ?: 0L,
+            compactions = conversation?.compactions ?: 0,
+            lastCompaction = conversation?.lastCompaction.orEmpty(),
             measured = lastInput > 0,
         )
+    }
+
+    /** Rewrites the stored thread now so the next request fits the window. */
+    fun compactThread() {
+        if (_state.value.isStreaming) return
+        val conversation = active ?: return
+        if (conversation.messages.isEmpty()) return
+
+        val plan = ContextWindow.build(conversation.messages, settings.systemPrompt, resolvedLimit())
+        val changed = plan.messages.size != conversation.messages.size || plan.info.stubbed > 0
+        val summary = compactionSummary(plan.info)
+
+        val updated = conversation.copy(
+            messages = if (changed) plan.messages else conversation.messages,
+            compactions = if (changed) conversation.compactions + 1 else conversation.compactions,
+            lastCompaction = summary,
+            updatedAt = nowMillis(),
+        )
+        active = updated
+        replace(updated)
+        store.saveConversation(updated)
+        measureContext()
+        publish()
     }
 
     /** Starts or stops the desktop control server when the phone settings change. */

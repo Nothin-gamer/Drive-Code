@@ -38,8 +38,12 @@ data class Conversation(
     val workspace: String = "",
     val inputTokens: Long = 0L,
     val outputTokens: Long = 0L,
+    val cachedInputTokens: Long = 0L,
+    val reasoningOutputTokens: Long = 0L,
     val lastInputTokens: Int = 0,
     val lastOutputTokens: Int = 0,
+    val compactions: Int = 0,
+    val lastCompaction: String = "",
 )
 
 @Serializable

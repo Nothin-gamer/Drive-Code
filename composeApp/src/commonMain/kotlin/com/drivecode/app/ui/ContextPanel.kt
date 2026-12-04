@@ -4,14 +4,13 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -23,28 +22,28 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.drivecode.app.chat.ContextInfo
-import com.drivecode.app.chat.formatTokens
+import com.drivecode.app.chat.formatUsage
+import com.drivecode.app.chat.formatWindow
 
 /**
- * Details behind the context meter: window size, how much of it the next request
- * takes, what was shortened, and the token counts providers reported.
+ * Details behind the context meter: window use, the point where the thread is
+ * compacted, cumulative thread usage and the compaction history.
  */
 @Composable
 fun ContextPanel(
     info: ContextInfo,
-    provider: String,
-    model: String,
-    remote: Boolean,
-    onDismiss: () -> Unit,
+    canCompact: Boolean,
+    onCompact: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val barColor = when {
-        info.fraction >= 0.85f -> Danger
-        info.fraction >= 0.65f -> CodeNumber
-        else -> Accent
-    }
+    val sectionTitle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
+
     Surface(
         color = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(Radius.lg),
@@ -53,61 +52,31 @@ fun ContextPanel(
     ) {
         Column(
             Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(Spacing.xl)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = "Context",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = TextPrimary,
-                    )
-                    Text(
-                        text = buildString {
-                            if (provider.isNotBlank()) append(provider)
-                            if (model.isNotBlank()) {
-                                if (isNotEmpty()) append(" / ")
-                                append(model)
-                            }
-                            if (remote) append(" · remote")
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextMuted,
-                        maxLines = 1,
-                    )
-                }
-                Spacer(Modifier.width(Spacing.md))
-                PillButton(label = "close", onClick = onDismiss)
-            }
-
-            Spacer(Modifier.height(Spacing.xl))
-
-            Row(verticalAlignment = Alignment.Bottom) {
                 Text(
-                    text = formatTokens(info.used),
-                    style = MaterialTheme.typography.headlineMedium,
+                    text = "Context",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = TextPrimary,
-                )
-                Spacer(Modifier.width(Spacing.xs))
-                Text(
-                    text = "of ${formatTokens(info.limit)} tokens",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextMuted,
-                    modifier = Modifier.padding(bottom = 3.dp),
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
-                    text = "${info.percent}%",
-                    style = CodeTypography.code.copy(color = barColor),
+                    text = "${formatUsage(info.used)} / ${formatWindow(info.limit)} · ${info.percent}%",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextMuted,
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
+
             Spacer(Modifier.height(Spacing.sm))
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(6.dp)
+                    .height(4.dp)
                     .clip(RoundedCornerShape(Radius.pill))
                     .background(Outline)
             ) {
@@ -115,68 +84,80 @@ fun ContextPanel(
                     Box(
                         Modifier
                             .fillMaxHeight()
-                            .fillMaxWidth(info.fraction.coerceIn(0.01f, 1f))
-                            .background(barColor)
+                            .fillMaxWidth(info.fraction.coerceIn(0.005f, 1f))
+                            .background(if (info.fraction >= 0.95f) Danger else TextPrimary)
                     )
                 }
             }
 
             Spacer(Modifier.height(Spacing.md))
-            Text(
-                text = when {
-                    info.fraction >= 0.85f ->
-                        "Almost at the window. Old tool output is shortened first, then the oldest turns are left out of the next request."
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = buildAnnotatedString {
+                        pushStyle(SpanStyle(color = TextMuted))
+                        append("Compacts at ")
+                        pop()
+                        pushStyle(SpanStyle(color = TextSecondary))
+                        append(formatWindow(info.compactAt))
+                        pop()
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Spacer(Modifier.weight(1f))
+                CompactTextAction(
+                    label = "Compact",
+                    onClick = onCompact,
+                    enabled = canCompact,
+                    color = if (canCompact) TextSecondary else TextSubtle,
+                    style = MaterialTheme.typography.bodySmall,
+                    minTouchWidth = TouchTokens.actionMinSize,
+                    minTouchHeight = TouchTokens.actionMinSize,
+                    visualPadding = PaddingValues(horizontal = Spacing.xs, vertical = Spacing.xxs),
+                )
+            }
 
-                    info.stubbed > 0 || info.dropped > 0 ->
-                        "The next request leaves part of the thread out. The current turn is always kept whole."
-
-                    else ->
-                        "The whole thread fits in the next request. The current turn is always kept whole."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = if (info.fraction >= 0.85f) Danger else TextMuted,
-            )
-
-            Spacer(Modifier.height(Spacing.xl))
+            Spacer(Modifier.height(Spacing.md))
             HorizontalDivider(thickness = Stroke.hairline, color = OutlineSubtle)
             Spacer(Modifier.height(Spacing.lg))
 
-            ContextRow("window", "${formatTokens(info.limit)} tokens")
-            ContextRow("free", "${formatTokens(info.free)} tokens")
-            ContextRow("kept for the reply", "${formatTokens(info.reserve)} tokens")
-            ContextRow("messages in the request", info.messages.toString())
-            ContextRow("tool outputs shortened", info.stubbed.toString())
-            ContextRow("older turns dropped", info.dropped.toString())
-
-            Spacer(Modifier.height(Spacing.lg))
-            HorizontalDivider(thickness = Stroke.hairline, color = OutlineSubtle)
-            Spacer(Modifier.height(Spacing.lg))
-
-            ContextRow(
-                label = "last request",
-                value = if (info.measured) {
-                    "in ${formatTokens(info.lastInput)} / out ${formatTokens(info.lastOutput)}"
-                } else {
-                    "not reported yet"
-                },
-            )
-            ContextRow(
-                label = "thread totals",
-                value = "in ${formatTokens(info.totalInput)} / out ${formatTokens(info.totalOutput)}",
-            )
-
-            Spacer(Modifier.height(Spacing.lg))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(text = "Thread usage", style = sectionTitle, color = TextPrimary)
+                Spacer(Modifier.weight(1f))
+                Text(text = formatUsage(info.threadTotal), style = sectionTitle, color = TextPrimary)
+            }
+            Spacer(Modifier.height(Spacing.sm))
+            UsageRow("Input", formatUsage(info.totalInput))
+            UsageRow("Cached input (included)", formatUsage(info.totalCached))
+            UsageRow("Output", formatUsage(info.totalOutput))
+            UsageRow("Reasoning output (included)", formatUsage(info.totalReasoning))
+            Spacer(Modifier.height(Spacing.sm))
             Text(
-                text = "Sizes assume about four characters per token. When the provider reports usage after a reply, those counts replace the estimate for that request.",
+                text = "Cumulative provider-reported usage in the current thread transcript.",
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSubtle,
+            )
+
+            Spacer(Modifier.height(Spacing.lg))
+            HorizontalDivider(thickness = Stroke.hairline, color = OutlineSubtle)
+            Spacer(Modifier.height(Spacing.lg))
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(text = "Compactions", style = sectionTitle, color = TextPrimary)
+                Spacer(Modifier.weight(1f))
+                Text(text = info.compactions.toString(), style = sectionTitle, color = TextPrimary)
+            }
+            Spacer(Modifier.height(Spacing.xs))
+            UsageRow(
+                label = "Latest",
+                value = info.lastCompaction.ifBlank { "nothing compacted yet" },
+                muted = true,
             )
         }
     }
 }
 
 @Composable
-private fun ContextRow(label: String, value: String) {
+private fun UsageRow(label: String, value: String, muted: Boolean = false) {
     Row(
         Modifier.fillMaxWidth().padding(vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -189,8 +170,12 @@ private fun ContextRow(label: String, value: String) {
         )
         Text(
             text = value,
-            style = CodeTypography.codeSmall,
-            color = TextSecondary,
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontWeight = if (muted) FontWeight.Normal else FontWeight.Medium
+            ),
+            color = if (muted) TextSecondary else TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

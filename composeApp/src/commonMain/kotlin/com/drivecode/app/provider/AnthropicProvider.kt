@@ -53,6 +53,7 @@ class AnthropicProvider(
         var stopReason: String? = null
         var inputTokens = 0
         var outputTokens = 0
+        var cachedInputTokens = 0
 
         streamSse(
             url = endpoint,
@@ -69,6 +70,7 @@ class AnthropicProvider(
                     if (usage != null) {
                         inputTokens = usage.int("input_tokens") ?: inputTokens
                         outputTokens = usage.int("output_tokens") ?: outputTokens
+                        cachedInputTokens = usage.int("cache_read_input_tokens") ?: cachedInputTokens
                     }
                 }
 
@@ -114,7 +116,7 @@ class AnthropicProvider(
         }
 
         if (inputTokens > 0 || outputTokens > 0) {
-            emit(LlmEvent.Usage(inputTokens, outputTokens))
+            emit(LlmEvent.Usage(inputTokens, outputTokens, cachedInputTokens))
         }
         if (calls.isNotEmpty()) {
             emit(

@@ -314,17 +314,19 @@ fun DriveCodeApp(controller: ChatController = remember { ChatController() }) {
                     )
                     ContextPanel(
                         info = contextInfo,
-                        provider = activeSnapshot?.provider?.takeIf { it.isNotBlank() }
-                            ?: state.settings.provider.label,
-                        model = activeSnapshot?.model?.takeIf { it.isNotBlank() }
-                            ?: state.settings.credential().model,
-                        remote = activeSnapshot != null,
-                        onDismiss = { showContext = false },
+                        canCompact = if (activeSnapshot != null) {
+                            activeSnapshot.chatId.isNotBlank() && !activeSnapshot.streaming
+                        } else {
+                            state.activeId.isNotBlank() && !state.isStreaming
+                        },
+                        onCompact = {
+                            if (activeSnapshot != null) remote.compact() else controller.compactThread()
+                        },
                         modifier = Modifier
                             .align(Alignment.Center)
                             .fillMaxWidth(0.92f)
-                            .widthIn(max = 440.dp)
-                            .fillMaxHeight(0.80f),
+                            .widthIn(max = 420.dp)
+                            .padding(vertical = Spacing.xxl),
                     )
                 }
             }

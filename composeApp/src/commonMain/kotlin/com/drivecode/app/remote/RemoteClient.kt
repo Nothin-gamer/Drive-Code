@@ -112,6 +112,8 @@ class RemoteClient {
 
     fun dismissError() = enqueue(RemoteCommand(RemoteCommand.DISMISS))
 
+    fun compact() = enqueue(RemoteCommand(RemoteCommand.COMPACT))
+
     fun resolveApproval(approved: Boolean, approveTurn: Boolean = false) {
         enqueue(RemoteCommand(RemoteCommand.APPROVAL, approved = approved, approveTurn = approveTurn))
     }
