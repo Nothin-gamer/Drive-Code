@@ -19,6 +19,8 @@ data class RemoteMessage(
     val summary: String = "",
     val tools: List<String> = emptyList(),
     val isError: Boolean = false,
+    /** Attachment names only; image bytes stay on the computer. */
+    val images: List<String> = emptyList(),
 )
 
 @Serializable
@@ -34,6 +36,14 @@ data class RemoteApproval(
     val title: String,
     val detail: String,
     val preview: String = "",
+)
+
+/** An image picked on the phone and sent once with a prompt. */
+@Serializable
+data class RemoteImage(
+    val mimeType: String = "image/png",
+    val base64: String = "",
+    val name: String = "image",
 )
 
 /** Everything the phone needs to draw the current desktop turn. */
@@ -78,9 +88,11 @@ data class RemoteCommand(
     val id: String = "",
     val approved: Boolean = false,
     val approveTurn: Boolean = false,
+    val images: List<RemoteImage> = emptyList(),
 ) {
     companion object {
         const val SEND = "send"
+        const val EDIT = "edit"
         const val STOP = "stop"
         const val APPROVAL = "approval"
         const val NEW_CHAT = "new_chat"
@@ -120,6 +132,7 @@ fun ChatUiState.toRemoteSnapshot(host: String): RemoteSnapshot {
                     summary = message.toolSummary,
                     tools = message.toolCalls.map { it.name },
                     isError = message.isError,
+                    images = message.images.map { image -> image.name },
                 )
             },
         chats = conversations.take(40).map { RemoteChat(it.id, it.title, it.updatedAt) },

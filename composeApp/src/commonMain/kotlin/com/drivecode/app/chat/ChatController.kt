@@ -6,6 +6,9 @@ import com.drivecode.app.provider.providerFor
 import com.drivecode.app.model.AppSettings
 import com.drivecode.app.model.ChatMessage
 import com.drivecode.app.model.Conversation
+import com.drivecode.app.model.ImageAttachment
+import com.drivecode.app.model.MAX_IMAGE_BASE64
+import com.drivecode.app.model.MAX_IMAGES_PER_MESSAGE
 import com.drivecode.app.model.ProviderKind
 import com.drivecode.app.model.Role
 import com.drivecode.app.model.ToolCall
@@ -60,6 +63,7 @@ data class ChatUiState(
     val toolsAvailable: Boolean = false,
     val context: ContextInfo = ContextInfo(),
     val phoneControl: RemoteHostStatus = RemoteHostStatus(),
+    val draftImages: List<ImageAttachment> = emptyList(),
 )
 
 class ChatController(
@@ -127,7 +131,7 @@ class ChatController(
     }
 
     fun updateSettings(next: AppSettings) {
-        settings = next.normalizedPhoneSettings()
+        settings = next.normalizedPhoneSettings().withRecentWorkspace(settings.workspacePath)
         store.saveSettings(settings)
         refreshToolRunner()
         applyPhoneControl()
@@ -158,36 +162,99 @@ class ChatController(
         publish()
     }
 
-    fun send(raw: String) {
+    fun send(raw: String, images: List<ImageAttachment> = emptyList()) {
         val text = raw.trim()
         val current = _state.value
-        if (text.isEmpty() || current.isStreaming) return
+        val accepted = acceptedImages(images)
+        if ((text.isEmpty() && accepted.isEmpty()) || current.isStreaming) return
         if (!validateConfiguration()) return
 
         val userMessage = ChatMessage(
             id = newId("m"),
             role = Role.USER,
             content = text,
+            images = accepted,
             createdAt = nowMillis(),
         )
+        val promptTitle = text.ifBlank { accepted.firstOrNull()?.name ?: "Image" }
 
         val conversation = active?.let { existing ->
             existing.copy(
                 messages = existing.messages + userMessage,
-                title = if (existing.messages.isEmpty()) summarizeTitle(text) else existing.title,
+                title = if (existing.messages.isEmpty()) summarizeTitle(promptTitle) else existing.title,
                 updatedAt = nowMillis(),
             )
         } ?: Conversation(
             id = newId("c"),
-            title = summarizeTitle(text),
+            title = summarizeTitle(promptTitle),
             messages = listOf(userMessage),
             createdAt = nowMillis(),
             updatedAt = nowMillis(),
             workspace = settings.workspacePath,
         )
 
+        clearDrafts()
         startRun(conversation)
     }
+
+    /** Replaces an earlier prompt, drops what came after it, and answers the edit. */
+    fun editAndResend(messageId: String, raw: String, images: List<ImageAttachment> = emptyList()) {
+        val text = raw.trim()
+        val accepted = acceptedImages(images)
+        if (text.isEmpty() && accepted.isEmpty()) return
+        if (_state.value.isStreaming) return
+        val existing = active ?: return
+        val index = existing.messages.indexOfFirst { it.id == messageId && it.role == Role.USER }
+        if (index < 0) return
+        if (!validateConfiguration()) return
+
+        val replacement = ChatMessage(
+            id = newId("m"),
+            role = Role.USER,
+            content = text,
+            images = accepted,
+            createdAt = nowMillis(),
+        )
+        val promptTitle = text.ifBlank { accepted.firstOrNull()?.name ?: "Image" }
+        val updated = existing.copy(
+            messages = existing.messages.take(index) + replacement,
+            title = if (index == 0) summarizeTitle(promptTitle) else existing.title,
+            updatedAt = nowMillis(),
+            compactedMessages = existing.compactedMessages.coerceAtMost(index),
+        )
+
+        clearDrafts()
+        startRun(updated)
+    }
+
+    /** Holds picked or dropped images until the next send. */
+    fun addDraftImages(images: List<ImageAttachment>) {
+        val accepted = acceptedImages(images)
+        if (accepted.isEmpty()) return
+        _state.update { it.copy(draftImages = acceptedImages(it.draftImages + accepted)) }
+    }
+
+    fun removeDraftImage(id: String) {
+        _state.update { it.copy(draftImages = it.draftImages.filterNot { image -> image.id == id }) }
+    }
+
+    /** Replaces the pending images, used when an earlier prompt is opened for editing. */
+    fun setDraftImages(images: List<ImageAttachment>) {
+        _state.update { it.copy(draftImages = acceptedImages(images)) }
+    }
+
+    private fun clearDrafts() {
+        if (_state.value.draftImages.isNotEmpty()) {
+            _state.update { it.copy(draftImages = emptyList()) }
+        }
+    }
+
+    private fun acceptedImages(images: List<ImageAttachment>): List<ImageAttachment> =
+        images.asSequence()
+            .filter { image -> image.base64.isNotBlank() && image.base64.length <= MAX_IMAGE_BASE64 }
+            .distinctBy { image -> image.id }
+            .take(MAX_IMAGES_PER_MESSAGE)
+            .toList()
 
     /** Drops assistant/tool messages after the last user message and re-runs the turn. */
     fun regenerate() {
@@ -296,7 +363,7 @@ class ChatController(
             val history = conversation.messages
                 .drop(archived)
                 .dropLast(1)
-                .filter { it.content.isNotBlank() || it.toolCalls.isNotEmpty() }
+                .filter { it.content.isNotBlank() || it.images.isNotEmpty() || it.toolCalls.isNotEmpty() }
 
             val plan = ContextWindow.build(history, settings.systemPrompt, resolvedLimit())
             if (!trimmedThisRun && (plan.info.stubbed > 0 || plan.info.dropped > 0)) {
@@ -515,6 +582,13 @@ class ChatController(
         store.saveConversation(updated)
         publish()
         return updated
+    }
+
+    private fun AppSettings.withRecentWorkspace(previous: String): AppSettings {
+        val path = workspacePath.trim()
+        if (path.isBlank() || path == previous.trim()) return this
+        val next = (listOf(path) + recentWorkspaces.filter { it != path }).take(8)
+        return if (next == recentWorkspaces) this else copy(recentWorkspaces = next)
     }
 
     private fun refreshToolRunner() {

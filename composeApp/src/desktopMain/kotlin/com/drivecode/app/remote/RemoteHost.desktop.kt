@@ -1,6 +1,8 @@
 package com.drivecode.app.remote
 
 import com.drivecode.app.chat.ChatController
+import com.drivecode.app.model.ImageAttachment
+import com.drivecode.app.model.newId
 import com.drivecode.app.util.AppJson
 import io.ktor.server.application.install
 import io.ktor.server.cio.CIO
@@ -109,9 +111,19 @@ actual class RemoteHost actual constructor(private val controller: ChatControlle
         }
     }
 
+    private fun RemoteCommand.attachments(): List<ImageAttachment> = images.map { image ->
+        ImageAttachment(
+            id = newId("img"),
+            mimeType = image.mimeType,
+            base64 = image.base64,
+            name = image.name,
+        )
+    }
+
     private fun handle(command: RemoteCommand) {
         when (command.type) {
-            RemoteCommand.SEND -> controller.send(command.text)
+            RemoteCommand.SEND -> controller.send(command.text, command.attachments())
+            RemoteCommand.EDIT -> controller.editAndResend(command.id, command.text, command.attachments())
             RemoteCommand.STOP -> controller.stop()
             RemoteCommand.NEW_CHAT -> controller.newChat()
             RemoteCommand.SELECT -> if (command.id.isNotBlank()) controller.selectConversation(command.id)

@@ -146,7 +146,22 @@ class AnthropicProvider(
 
         request.messages.forEach { message ->
             when (message.role) {
-                Role.USER -> if (message.content.isNotBlank()) append("user", textBlock(message.content))
+                Role.USER -> {
+                    if (message.content.isNotBlank()) append("user", textBlock(message.content))
+                    message.images.forEach { image ->
+                        append(
+                            "user",
+                            buildJsonObject {
+                                put("type", "image")
+                                put("source", buildJsonObject {
+                                    put("type", "base64")
+                                    put("media_type", image.mimeType)
+                                    put("data", image.base64)
+                                })
+                            },
+                        )
+                    }
+                }
 
                 Role.TOOL -> append(
                     "user",

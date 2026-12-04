@@ -183,6 +183,7 @@ fun DriveCodeApp(controller: ChatController = remember { ChatController() }) {
                             RemotePane(
                                 snapshot = snapshot,
                                 onSend = remote::send,
+                                onEdit = remote::editAndResend,
                                 onStop = remote::stop,
                                 onRegenerate = remote::regenerate,
                                 onApprove = { approved, approveTurn ->

@@ -32,9 +32,15 @@ Long threads do not grow without a limit. The app estimates each request at abou
 
 The top bar shows a live context meter. Tap it for the window use and the point where the thread is compacted, a Compact button that keeps older messages in the chat but leaves them out of the next requests (Restore puts them back), cumulative input, cached input, output and reasoning output reported by the provider, and the compaction history. Compacting never deletes messages.
 
+## Composer
+
+- **Edit a prompt.** Every user message has an `edit` action under it. Opening one loads its text and images back into the composer; sending replaces that prompt and everything after it, then answers the edited version.
+- **Images.** Use the `image` action next to send: the photo picker on Android (screenshots included) or a file chooser on desktop. On desktop you can also paste with Ctrl+V/Cmd+V or drop image files on the window. Attachments show as chips above the input and with the message, and are sent to the provider as vision input. Up to two images per message, scaled to 1600 px and capped near 1 MB each.
+- **Folders.** Settings keeps the folders you opened recently as `recent folders` chips under the workspace row, and dropping a folder on the desktop window opens it.
+
 ## Phone control (Android drives the PC)
 
-No coding on the phone. Turn on Settings → Phone control on the desktop app and it hosts a small control server on the local network. On the phone, tap `pc` in the top bar, type the address the desktop shows (`192.168.x.x:8790`) and the six digit pair code. The phone then shows that machine's chat: prompts go to the desktop agent, the transcript mirrors the PC, and edits, writes and commands are approved from the phone.
+No coding on the phone. Turn on Settings → Phone control on the desktop app and it hosts a small control server on the local network. On the phone, tap `pc` in the top bar, type the address the desktop shows (`192.168.x.x:8790`) and the six digit pair code. The phone then shows that machine's chat: prompts, edited prompts and screenshots go to the desktop agent, the transcript mirrors the PC, and edits, writes and commands are approved from the phone.
 
 - The PC hosts, the phone connects. Nothing is relayed through a cloud service, so both devices must be on the same network.
 - The server listens on port 8790 by default (changeable in Settings) and refuses the socket upgrade unless the pair code matches. "new code" rotates it.

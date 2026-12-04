@@ -1,5 +1,6 @@
 package com.drivecode.app.remote
 
+import com.drivecode.app.model.ImageAttachment
 import com.drivecode.app.util.AppJson
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.websocket.WebSockets
@@ -100,7 +101,11 @@ class RemoteClient {
         _state.value = RemoteUiState(connection = RemoteConnection.IDLE, host = _state.value.host)
     }
 
-    fun send(text: String) = enqueue(RemoteCommand(RemoteCommand.SEND, text = text))
+    fun send(text: String, images: List<ImageAttachment> = emptyList()) =
+        enqueue(RemoteCommand(RemoteCommand.SEND, text = text, images = images.toRemoteImages()))
+
+    fun editAndResend(id: String, text: String, images: List<ImageAttachment> = emptyList()) =
+        enqueue(RemoteCommand(RemoteCommand.EDIT, id = id, text = text, images = images.toRemoteImages()))
 
     fun stop() = enqueue(RemoteCommand(RemoteCommand.STOP))
 
@@ -118,6 +123,10 @@ class RemoteClient {
 
     fun resolveApproval(approved: Boolean, approveTurn: Boolean = false) {
         enqueue(RemoteCommand(RemoteCommand.APPROVAL, approved = approved, approveTurn = approveTurn))
+    }
+
+    private fun List<ImageAttachment>.toRemoteImages(): List<RemoteImage> = map { image ->
+        RemoteImage(mimeType = image.mimeType, base64 = image.base64, name = image.name)
     }
 
     private fun enqueue(command: RemoteCommand) {

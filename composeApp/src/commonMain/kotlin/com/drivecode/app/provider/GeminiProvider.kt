@@ -123,8 +123,21 @@ class GeminiProvider(
 
         request.messages.forEach { message ->
             when (message.role) {
-                Role.USER -> if (message.content.isNotBlank()) {
-                    append("user", buildJsonObject { put("text", message.content) })
+                Role.USER -> {
+                    if (message.content.isNotBlank()) {
+                        append("user", buildJsonObject { put("text", message.content) })
+                    }
+                    message.images.forEach { image ->
+                        append(
+                            "user",
+                            buildJsonObject {
+                                put("inlineData", buildJsonObject {
+                                    put("mimeType", image.mimeType)
+                                    put("data", image.base64)
+                                })
+                            },
+                        )
+                    }
                 }
 
                 Role.TOOL -> append(

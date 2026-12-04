@@ -65,6 +65,8 @@ object ContextWindow {
 
     fun estimateMessage(message: ChatMessage): Int {
         var total = estimateTokens(message.content)
+        // Vision input is priced per image, not by the base64 length.
+        total += message.images.size * 1_000
         message.toolCalls.forEach { call ->
             total += estimateTokens(call.name) + estimateTokens(call.argumentsJson)
         }

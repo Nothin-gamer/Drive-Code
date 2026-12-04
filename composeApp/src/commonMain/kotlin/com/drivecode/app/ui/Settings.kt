@@ -300,6 +300,21 @@ fun SettingsPanel(
                         }
                     }
 
+                    if (draft.recentWorkspaces.isNotEmpty()) {
+                        Spacer(Modifier.height(Spacing.sm))
+                        Text(
+                            text = "recent folders",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted,
+                        )
+                        Spacer(Modifier.height(Spacing.xs))
+                        PresetRow(
+                            items = draft.recentWorkspaces.take(6).map { path -> folderName(path) to path },
+                            selected = draft.workspacePath,
+                            onSelect = { path -> draft = draft.copy(workspacePath = path) },
+                        )
+                    }
+
                     Spacer(Modifier.height(Spacing.md))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -481,6 +496,12 @@ fun SettingsPanel(
 }
 
 @Composable
+private fun folderName(path: String): String =
+    path.trimEnd('/', '\\')
+        .substringAfterLast('/')
+        .substringAfterLast('\\')
+        .ifBlank { path }
+
 private fun PresetRow(
     items: List<Pair<String, String>>,
     selected: String,

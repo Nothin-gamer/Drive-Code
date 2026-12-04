@@ -142,7 +142,26 @@ class OpenAiProvider(
             when (message.role) {
                 Role.USER -> addJsonObject {
                     put("role", "user")
-                    put("content", message.content)
+                    if (message.images.isEmpty()) {
+                        put("content", message.content)
+                    } else {
+                        put("content", buildJsonArray {
+                            if (message.content.isNotBlank()) {
+                                addJsonObject {
+                                    put("type", "text")
+                                    put("text", message.content)
+                                }
+                            }
+                            message.images.forEach { image ->
+                                addJsonObject {
+                                    put("type", "image_url")
+                                    put("image_url", buildJsonObject {
+                                        put("url", "data:${image.mimeType};base64,${image.base64}")
+                                    })
+                                }
+                            }
+                        })
+                    }
                 }
 
                 Role.ASSISTANT -> addJsonObject {

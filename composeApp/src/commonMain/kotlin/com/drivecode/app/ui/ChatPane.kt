@@ -47,6 +47,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -65,6 +67,9 @@ import com.drivecode.app.model.ProviderKind
 import com.drivecode.app.model.Role
 import com.drivecode.app.model.isLocalBaseUrl
 import com.drivecode.app.platform.isTouchPlatform
+import com.drivecode.app.platform.readClipboardImage
+import com.drivecode.app.platform.rememberImagePicker
+import com.drivecode.app.util.formatBytes
 import com.drivecode.app.platform.supportsAgentTools
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -80,6 +85,7 @@ fun ChatPane(
 ) {
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    var editing by remember { mutableStateOf<ChatMessage?>(null) }
     val lastIndex = state.messages.lastIndex
     val lastLength = state.messages.lastOrNull()?.content?.length ?: 0
 
@@ -92,6 +98,10 @@ fun ChatPane(
                 lastVisible >= total - 2
             }
         }
+    }
+
+    LaunchedEffect(state.activeId) {
+        editing = null
     }
 
     LaunchedEffect(state.activeId, state.messages.size) {
@@ -123,7 +133,7 @@ fun ChatPane(
                 EmptyState(
                     needsSetup = needsSetup,
                     toolsAvailable = state.toolsAvailable,
-                    onSend = controller::send,
+                    onSend = { text -> controller.send(text) },
                     onOpenSettings = onOpenSettings,
                     onPickFolder = onPickFolder,
                     onConnectRemote = onConnectRemote,
@@ -144,7 +154,12 @@ fun ChatPane(
                             message = message,
                             streaming = state.isStreaming && message.id == state.messages.lastOrNull()?.id,
                             canRegenerate = !state.isStreaming && message.id == lastAssistantId,
+                            canEdit = !state.isStreaming,
                             onRegenerate = controller::regenerate,
+                            onEdit = { target ->
+                                editing = target
+                                controller.setDraftImages(target.images)
+                            },
                         )
                     }
                 }
@@ -177,7 +192,16 @@ fun ChatPane(
                 }
             }
         }
-        BottomArea(state, controller, onOpenSettings)
+        BottomArea(
+            state = state,
+            controller = controller,
+            onOpenSettings = onOpenSettings,
+            editing = editing,
+            onCancelEdit = {
+                editing = null
+                controller.setDraftImages(emptyList())
+            },
+        )
     }
 }
 
@@ -186,6 +210,8 @@ private fun BottomArea(
     state: ChatUiState,
     controller: ChatController,
     onOpenSettings: () -> Unit,
+    editing: ChatMessage?,
+    onCancelEdit: () -> Unit,
 ) {
     val canRetry = !state.isStreaming && state.messages.any { it.role == Role.USER }
 
@@ -231,7 +257,7 @@ private fun BottomArea(
                 Spacer(Modifier.height(Spacing.sm))
             }
 
-            Composer(state, controller)
+            Composer(state, controller, editing, onCancelEdit)
 
             Text(
                 text = if (supportsAgentTools) {
@@ -248,9 +274,33 @@ private fun BottomArea(
 }
 
 @Composable
-private fun Composer(state: ChatUiState, controller: ChatController) {
+private fun Composer(
+    state: ChatUiState,
+    controller: ChatController,
+    editing: ChatMessage?,
+    onCancelEdit: () -> Unit,
+) {
     var value by remember { mutableStateOf("") }
     val streaming = state.isStreaming
+    val scope = rememberCoroutineScope()
+    val pickImages = rememberImagePicker { controller.addDraftImages(it) }
+
+    fun submit() {
+        if (streaming) return
+        if (value.isBlank() && state.draftImages.isEmpty()) return
+        val target = editing
+        if (target != null) {
+            controller.editAndResend(target.id, value, state.draftImages)
+            onCancelEdit()
+        } else {
+            controller.send(value, state.draftImages)
+        }
+        value = ""
+    }
+
+    LaunchedEffect(editing?.id) {
+        if (editing != null) value = editing.content
+    }
 
     Surface(
         color = SurfaceRaised,
@@ -258,70 +308,146 @@ private fun Composer(state: ChatUiState, controller: ChatController) {
         border = BorderStroke(Stroke.hairline, if (streaming) Accent.copy(alpha = 0.4f) else Outline),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(
-            Modifier.padding(
-                start = Spacing.lg,
-                end = if (isTouchPlatform) Spacing.xs else Spacing.sm,
-                top = if (isTouchPlatform) Spacing.xxs else Spacing.sm,
-                bottom = if (isTouchPlatform) Spacing.xxs else Spacing.sm,
-            ),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            Box(
-                Modifier
-                    .weight(1f)
-                    .heightIn(min = if (isTouchPlatform) TouchTokens.buttonMinSize else 0.dp)
-                    .padding(vertical = if (isTouchPlatform) Spacing.md else Spacing.xs),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                if (value.isEmpty()) {
+        Column(Modifier.fillMaxWidth()) {
+            if (editing != null) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = Spacing.lg, end = Spacing.sm, top = Spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
-                        text = if (state.toolsAvailable) {
-                            "Ask to explore, fix, or build in your project"
-                        } else {
-                            "Ask for a feature, a fix, or paste an error"
-                        },
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = TextSubtle,
+                        text = "editing an earlier prompt",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Accent,
+                        modifier = Modifier.weight(1f),
+                    )
+                    CompactTextAction(
+                        label = "cancel",
+                        onClick = onCancelEdit,
+                        color = TextMuted,
+                        style = MaterialTheme.typography.labelSmall,
+                        minTouchWidth = TouchTokens.buttonMinSize,
+                        minTouchHeight = TouchTokens.actionMinSize,
                     )
                 }
-                BasicTextField(
-                    value = value,
-                    onValueChange = { value = it },
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = TextPrimary),
-                    cursorBrush = SolidColor(Accent),
-                    maxLines = 8,
+            }
+            if (state.draftImages.isNotEmpty()) {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .onPreviewKeyEvent { event ->
-                            if (event.type == KeyEventType.KeyDown &&
-                                event.key == Key.Enter &&
-                                !event.isShiftPressed
-                            ) {
-                                if (value.isNotBlank() && !streaming) {
-                                    controller.send(value)
-                                    value = ""
-                                }
-                                true
-                            } else {
-                                false
-                            }
-                        },
-                )
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = Spacing.lg, vertical = Spacing.xs),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    state.draftImages.forEach { image ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(Radius.xs))
+                                .background(Surface)
+                                .border(Stroke.hairline, Outline, RoundedCornerShape(Radius.xs))
+                                .padding(start = Spacing.sm, end = Spacing.xxs),
+                        ) {
+                            Text(
+                                text = "${image.name} · ${formatBytes(image.byteCount)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary,
+                                maxLines = 1,
+                            )
+                            CompactTextAction(
+                                label = "×",
+                                onClick = { controller.removeDraftImage(image.id) },
+                                color = TextMuted,
+                                style = MaterialTheme.typography.labelMedium,
+                                minTouchWidth = TouchTokens.actionMinSize,
+                                minTouchHeight = TouchTokens.actionMinSize,
+                                visualPadding = PaddingValues(horizontal = Spacing.xs, vertical = 0.dp),
+                            )
+                        }
+                    }
+                }
             }
-            Spacer(Modifier.width(if (isTouchPlatform) Spacing.xs else Spacing.sm))
-            if (streaming) {
-                PillButton(label = "stop", onClick = controller::stop)
-            } else {
-                PillButton(
-                    label = "send",
-                    onClick = {
-                        controller.send(value)
-                        value = ""
-                    },
-                    primary = true,
-                    enabled = value.isNotBlank(),
+            Row(
+                Modifier.padding(
+                    start = Spacing.lg,
+                    end = if (isTouchPlatform) Spacing.xs else Spacing.sm,
+                    top = if (isTouchPlatform) Spacing.xxs else Spacing.sm,
+                    bottom = if (isTouchPlatform) Spacing.xxs else Spacing.sm,
+                ),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .heightIn(min = if (isTouchPlatform) TouchTokens.buttonMinSize else 0.dp)
+                        .padding(vertical = if (isTouchPlatform) Spacing.md else Spacing.xs),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (value.isEmpty()) {
+                        Text(
+                            text = if (state.toolsAvailable) {
+                                "Ask to explore, fix, or build in your project"
+                            } else {
+                                "Ask for a feature, a fix, or paste an error"
+                            },
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = TextSubtle,
+                        )
+                    }
+                    BasicTextField(
+                        value = value,
+                        onValueChange = { value = it },
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = TextPrimary),
+                        cursorBrush = SolidColor(Accent),
+                        maxLines = 8,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onPreviewKeyEvent { event ->
+                                if (event.type == KeyEventType.KeyDown &&
+                                    (event.isCtrlPressed || event.isMetaPressed) &&
+                                    event.key == Key.V
+                                ) {
+                                    scope.launch {
+                                        readClipboardImage()?.let { image ->
+                                            controller.addDraftImages(listOf(image))
+                                        }
+                                    }
+                                }
+                                if (event.type == KeyEventType.KeyDown &&
+                                    event.key == Key.Enter &&
+                                    !event.isShiftPressed
+                                ) {
+                                    submit()
+                                    true
+                                } else {
+                                    false
+                                }
+                            },
+                    )
+                }
+                Spacer(Modifier.width(if (isTouchPlatform) Spacing.xs else Spacing.sm))
+                CompactTextAction(
+                    label = if (state.draftImages.isEmpty()) "image" else "image ${state.draftImages.size}",
+                    onClick = pickImages,
+                    color = TextMuted,
+                    style = MaterialTheme.typography.labelMedium,
+                    minTouchWidth = TouchTokens.actionMinSize,
+                    minTouchHeight = TouchTokens.actionMinSize,
+                    visualPadding = PaddingValues(horizontal = Spacing.xs, vertical = Spacing.xs),
                 )
+                Spacer(Modifier.width(Spacing.xxs))
+                if (streaming) {
+                    PillButton(label = "stop", onClick = controller::stop)
+                } else {
+                    PillButton(
+                        label = "send",
+                        onClick = { submit() },
+                        primary = true,
+                        enabled = value.isNotBlank() || state.draftImages.isNotEmpty(),
+                    )
+                }
             }
         }
     }
@@ -491,24 +617,49 @@ private fun MessageRow(
     message: ChatMessage,
     streaming: Boolean,
     canRegenerate: Boolean,
+    canEdit: Boolean,
     onRegenerate: () -> Unit,
+    onEdit: (ChatMessage) -> Unit,
 ) {
     when (message.role) {
-        Role.USER -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        Role.USER -> Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
             Surface(
                 color = SurfaceRaised,
                 shape = RoundedCornerShape(Radius.lg, Radius.lg, Radius.xs, Radius.lg),
                 border = BorderStroke(Stroke.hairline, Outline),
                 modifier = Modifier.widthIn(max = 560.dp),
             ) {
-                SelectionContainer {
-                    Text(
-                        text = message.content,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = TextPrimary,
-                        modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md),
-                    )
+                Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md)) {
+                    if (message.content.isNotBlank()) {
+                        SelectionContainer {
+                            Text(
+                                text = message.content,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = TextPrimary,
+                            )
+                        }
+                    }
+                    message.images.forEach { image ->
+                        Text(
+                            text = "${image.name} · ${formatBytes(image.byteCount)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted,
+                            modifier = Modifier.padding(top = Spacing.xs),
+                        )
+                    }
                 }
+            }
+            if (canEdit) {
+                CompactTextAction(
+                    label = "edit",
+                    onClick = { onEdit(message) },
+                    color = TextSubtle,
+                    style = MaterialTheme.typography.labelSmall,
+                    minTouchWidth = TouchTokens.actionMinSize,
+                    minTouchHeight = TouchTokens.actionMinSize,
+                    visualPadding = PaddingValues(horizontal = Spacing.xs, vertical = Spacing.xxs),
+                    contentAlignment = Alignment.CenterEnd,
+                )
             }
         }
 

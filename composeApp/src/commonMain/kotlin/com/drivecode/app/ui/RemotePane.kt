@@ -38,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +46,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -55,9 +58,15 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.drivecode.app.model.ImageAttachment
+import com.drivecode.app.model.MAX_IMAGES_PER_MESSAGE
 import com.drivecode.app.platform.isTouchPlatform
+import com.drivecode.app.platform.readClipboardImage
+import com.drivecode.app.platform.rememberImagePicker
 import com.drivecode.app.remote.RemoteApproval
 import com.drivecode.app.remote.RemoteMessage
+import com.drivecode.app.util.formatBytes
+import kotlinx.coroutines.launch
 import com.drivecode.app.remote.RemoteSnapshot
 import kotlinx.coroutines.delay
 
@@ -68,7 +77,8 @@ import kotlinx.coroutines.delay
 @Composable
 fun RemotePane(
     snapshot: RemoteSnapshot,
-    onSend: (String) -> Unit,
+    onSend: (String, List<ImageAttachment>) -> Unit,
+    onEdit: (String, String, List<ImageAttachment>) -> Unit,
     onStop: () -> Unit,
     onRegenerate: () -> Unit,
     onApprove: (approved: Boolean, approveTurn: Boolean) -> Unit,
@@ -76,9 +86,14 @@ fun RemotePane(
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
+    var editing by remember { mutableStateOf<RemoteMessage?>(null) }
     val last = snapshot.messages.lastOrNull()
     val lastAssistantId = remember(snapshot.messages) {
         snapshot.messages.lastOrNull { it.role == "assistant" && it.text.isNotBlank() }?.id
+    }
+
+    LaunchedEffect(snapshot.chatId) {
+        editing = null
     }
 
     LaunchedEffect(snapshot.chatId, snapshot.messages.size, last?.text?.length) {
@@ -104,7 +119,9 @@ fun RemotePane(
                             message = message,
                             streaming = snapshot.streaming && message.id == last?.id,
                             canRegenerate = !snapshot.streaming && message.id == lastAssistantId,
+                            canEdit = !snapshot.streaming,
                             onRegenerate = onRegenerate,
+                            onEdit = { target -> editing = target },
                         )
                     }
                 }
@@ -174,7 +191,14 @@ fun RemotePane(
                     Spacer(Modifier.height(Spacing.sm))
                 }
 
-                RemoteComposer(snapshot, onSend, onStop)
+                RemoteComposer(
+                    snapshot = snapshot,
+                    editing = editing,
+                    onSend = onSend,
+                    onEdit = onEdit,
+                    onStop = onStop,
+                    onCancelEdit = { editing = null },
+                )
 
                 Text(
                     text = if (snapshot.ready) {
@@ -194,10 +218,39 @@ fun RemotePane(
 @Composable
 private fun RemoteComposer(
     snapshot: RemoteSnapshot,
-    onSend: (String) -> Unit,
+    editing: RemoteMessage?,
+    onSend: (String, List<ImageAttachment>) -> Unit,
+    onEdit: (String, String, List<ImageAttachment>) -> Unit,
     onStop: () -> Unit,
+    onCancelEdit: () -> Unit,
 ) {
     var value by remember { mutableStateOf("") }
+    var images by remember { mutableStateOf<List<ImageAttachment>>(emptyList()) }
+    val scope = rememberCoroutineScope()
+    val pickImages = rememberImagePicker { picked ->
+        images = (images + picked).take(MAX_IMAGES_PER_MESSAGE)
+    }
+
+    fun submit() {
+        if (snapshot.streaming) return
+        if (value.isBlank() && images.isEmpty()) return
+        val target = editing
+        if (target != null) {
+            onEdit(target.id, value, images)
+            onCancelEdit()
+        } else {
+            onSend(value, images)
+        }
+        value = ""
+        images = emptyList()
+    }
+
+    LaunchedEffect(editing?.id) {
+        if (editing != null) {
+            value = editing.text
+            images = emptyList()
+        }
+    }
 
     Surface(
         color = SurfaceRaised,
@@ -205,66 +258,142 @@ private fun RemoteComposer(
         border = BorderStroke(Stroke.hairline, if (snapshot.streaming) Accent.copy(alpha = 0.4f) else Outline),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(
-            Modifier.padding(
-                start = Spacing.lg,
-                end = if (isTouchPlatform) Spacing.xs else Spacing.sm,
-                top = if (isTouchPlatform) Spacing.xxs else Spacing.sm,
-                bottom = if (isTouchPlatform) Spacing.xxs else Spacing.sm,
-            ),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            Box(
-                Modifier
-                    .weight(1f)
-                    .heightIn(min = if (isTouchPlatform) TouchTokens.buttonMinSize else 0.dp)
-                    .padding(vertical = if (isTouchPlatform) Spacing.md else Spacing.xs),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                if (value.isEmpty()) {
+        Column(Modifier.fillMaxWidth()) {
+            if (editing != null) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = Spacing.lg, end = Spacing.sm, top = Spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
-                        text = "Ask this computer to build, fix or explain something",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = TextSubtle,
+                        text = "editing an earlier prompt",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Accent,
+                        modifier = Modifier.weight(1f),
+                    )
+                    CompactTextAction(
+                        label = "cancel",
+                        onClick = onCancelEdit,
+                        color = TextMuted,
+                        style = MaterialTheme.typography.labelSmall,
+                        minTouchWidth = TouchTokens.buttonMinSize,
+                        minTouchHeight = TouchTokens.actionMinSize,
                     )
                 }
-                BasicTextField(
-                    value = value,
-                    onValueChange = { value = it },
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = TextPrimary),
-                    cursorBrush = SolidColor(Accent),
-                    maxLines = 8,
+            }
+            if (images.isNotEmpty()) {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .onPreviewKeyEvent { event ->
-                            if (event.type == KeyEventType.KeyDown &&
-                                event.key == Key.Enter &&
-                                !event.isShiftPressed
-                            ) {
-                                if (value.isNotBlank() && !snapshot.streaming) {
-                                    onSend(value)
-                                    value = ""
-                                }
-                                true
-                            } else {
-                                false
-                            }
-                        },
-                )
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = Spacing.lg, vertical = Spacing.xs),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    images.forEach { image ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(Radius.xs))
+                                .background(Surface)
+                                .border(Stroke.hairline, Outline, RoundedCornerShape(Radius.xs))
+                                .padding(start = Spacing.sm, end = Spacing.xxs),
+                        ) {
+                            Text(
+                                text = "${image.name} · ${formatBytes(image.byteCount)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary,
+                                maxLines = 1,
+                            )
+                            CompactTextAction(
+                                label = "×",
+                                onClick = { images = images.filterNot { it.id == image.id } },
+                                color = TextMuted,
+                                style = MaterialTheme.typography.labelMedium,
+                                minTouchWidth = TouchTokens.actionMinSize,
+                                minTouchHeight = TouchTokens.actionMinSize,
+                                visualPadding = PaddingValues(horizontal = Spacing.xs, vertical = 0.dp),
+                            )
+                        }
+                    }
+                }
             }
-            Spacer(Modifier.width(if (isTouchPlatform) Spacing.xs else Spacing.sm))
-            if (snapshot.streaming) {
-                PillButton(label = "stop", onClick = onStop)
-            } else {
-                PillButton(
-                    label = "send",
-                    onClick = {
-                        onSend(value)
-                        value = ""
-                    },
-                    primary = true,
-                    enabled = value.isNotBlank(),
+            Row(
+                Modifier.padding(
+                    start = Spacing.lg,
+                    end = if (isTouchPlatform) Spacing.xs else Spacing.sm,
+                    top = if (isTouchPlatform) Spacing.xxs else Spacing.sm,
+                    bottom = if (isTouchPlatform) Spacing.xxs else Spacing.sm,
+                ),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .heightIn(min = if (isTouchPlatform) TouchTokens.buttonMinSize else 0.dp)
+                        .padding(vertical = if (isTouchPlatform) Spacing.md else Spacing.xs),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (value.isEmpty()) {
+                        Text(
+                            text = "Ask this computer to build, fix or explain something",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = TextSubtle,
+                        )
+                    }
+                    BasicTextField(
+                        value = value,
+                        onValueChange = { value = it },
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = TextPrimary),
+                        cursorBrush = SolidColor(Accent),
+                        maxLines = 8,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onPreviewKeyEvent { event ->
+                                if (event.type == KeyEventType.KeyDown &&
+                                    (event.isCtrlPressed || event.isMetaPressed) &&
+                                    event.key == Key.V
+                                ) {
+                                    scope.launch {
+                                        readClipboardImage()?.let { image ->
+                                            images = (images + image).take(MAX_IMAGES_PER_MESSAGE)
+                                        }
+                                    }
+                                }
+                                if (event.type == KeyEventType.KeyDown &&
+                                    event.key == Key.Enter &&
+                                    !event.isShiftPressed
+                                ) {
+                                    submit()
+                                    true
+                                } else {
+                                    false
+                                }
+                            },
+                    )
+                }
+                Spacer(Modifier.width(if (isTouchPlatform) Spacing.xs else Spacing.sm))
+                CompactTextAction(
+                    label = if (images.isEmpty()) "image" else "image ${images.size}",
+                    onClick = pickImages,
+                    color = TextMuted,
+                    style = MaterialTheme.typography.labelMedium,
+                    minTouchWidth = TouchTokens.actionMinSize,
+                    minTouchHeight = TouchTokens.actionMinSize,
+                    visualPadding = PaddingValues(horizontal = Spacing.xs, vertical = Spacing.xs),
                 )
+                Spacer(Modifier.width(Spacing.xxs))
+                if (snapshot.streaming) {
+                    PillButton(label = "stop", onClick = onStop)
+                } else {
+                    PillButton(
+                        label = "send",
+                        onClick = { submit() },
+                        primary = true,
+                        enabled = value.isNotBlank() || images.isNotEmpty(),
+                    )
+                }
             }
         }
     }
@@ -309,24 +438,49 @@ private fun RemoteMessageRow(
     message: RemoteMessage,
     streaming: Boolean,
     canRegenerate: Boolean,
+    canEdit: Boolean,
     onRegenerate: () -> Unit,
+    onEdit: (RemoteMessage) -> Unit,
 ) {
     when (message.role) {
-        "user" -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        "user" -> Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
             Surface(
                 color = SurfaceRaised,
                 shape = RoundedCornerShape(Radius.lg, Radius.lg, Radius.xs, Radius.lg),
                 border = BorderStroke(Stroke.hairline, Outline),
                 modifier = Modifier.widthIn(max = 560.dp),
             ) {
-                SelectionContainer {
-                    Text(
-                        text = message.text,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = TextPrimary,
-                        modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md),
-                    )
+                Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md)) {
+                    if (message.text.isNotBlank()) {
+                        SelectionContainer {
+                            Text(
+                                text = message.text,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = TextPrimary,
+                            )
+                        }
+                    }
+                    message.images.forEach { name ->
+                        Text(
+                            text = name,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted,
+                            modifier = Modifier.padding(top = Spacing.xs),
+                        )
+                    }
                 }
+            }
+            if (canEdit) {
+                CompactTextAction(
+                    label = "edit",
+                    onClick = { onEdit(message) },
+                    color = TextSubtle,
+                    style = MaterialTheme.typography.labelSmall,
+                    minTouchWidth = TouchTokens.actionMinSize,
+                    minTouchHeight = TouchTokens.actionMinSize,
+                    visualPadding = PaddingValues(horizontal = Spacing.xs, vertical = Spacing.xxs),
+                    contentAlignment = Alignment.CenterEnd,
+                )
             }
         }
 

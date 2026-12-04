@@ -16,10 +16,26 @@ data class ToolCall(
 )
 
 @Serializable
+data class ImageAttachment(
+    val id: String,
+    val mimeType: String = "image/png",
+    val base64: String,
+    val name: String = "image",
+) {
+    /** Decoded size, used for the chip label. */
+    val byteCount: Int get() = (base64.length * 3) / 4
+}
+
+/** Keeps a single message small enough to store and send over the phone link. */
+const val MAX_IMAGES_PER_MESSAGE = 2
+const val MAX_IMAGE_BASE64 = 1_400_000
+
+@Serializable
 data class ChatMessage(
     val id: String,
     val role: Role,
     val content: String = "",
+    val images: List<ImageAttachment> = emptyList(),
     val toolCalls: List<ToolCall> = emptyList(),
     val toolCallId: String? = null,
     val toolName: String? = null,
@@ -113,6 +129,7 @@ data class AppSettings(
     val systemPrompt: String = DEFAULT_SYSTEM_PROMPT,
     val agentEnabled: Boolean = true,
     val workspacePath: String = "",
+    val recentWorkspaces: List<String> = emptyList(),
     val maxSteps: Int = 12,
     /** 0 keeps the per-model default; anything else is the window used for the meter. */
     val contextLimit: Int = 0,
