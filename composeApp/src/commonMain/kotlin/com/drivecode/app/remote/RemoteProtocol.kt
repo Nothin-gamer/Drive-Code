@@ -1,0 +1,137 @@
+package com.drivecode.app.remote
+
+import com.drivecode.app.chat.ChatUiState
+import com.drivecode.app.model.ProviderKind
+import com.drivecode.app.model.Role
+import com.drivecode.app.model.isLocalBaseUrl
+import kotlinx.serialization.Serializable
+import kotlin.random.Random
+
+/** Default port the desktop control server listens on. */
+const val DEFAULT_REMOTE_PORT = 8790
+
+@Serializable
+data class RemoteMessage(
+    val id: String,
+    val role: String,
+    val text: String = "",
+    val summary: String = "",
+    val tools: List<String> = emptyList(),
+    val isError: Boolean = false,
+)
+
+@Serializable
+data class RemoteChat(
+    val id: String,
+    val title: String,
+    val updatedAt: Long = 0L,
+)
+
+@Serializable
+data class RemoteApproval(
+    val callId: String,
+    val title: String,
+    val detail: String,
+    val preview: String = "",
+)
+
+/** Everything the phone needs to draw the current desktop turn. */
+@Serializable
+data class RemoteSnapshot(
+    val host: String = "",
+    val workspace: String = "",
+    val provider: String = "",
+    val model: String = "",
+    val ready: Boolean = false,
+    val chatId: String = "",
+    val title: String = "",
+    val streaming: Boolean = false,
+    val status: String = "",
+    val error: String? = null,
+    val messages: List<RemoteMessage> = emptyList(),
+    val chats: List<RemoteChat> = emptyList(),
+    val approval: RemoteApproval? = null,
+)
+
+/** A phone instruction for the desktop app. */
+@Serializable
+data class RemoteCommand(
+    val type: String,
+    val text: String = "",
+    val id: String = "",
+    val approved: Boolean = false,
+    val approveTurn: Boolean = false,
+) {
+    companion object {
+        const val SEND = "send"
+        const val STOP = "stop"
+        const val APPROVAL = "approval"
+        const val NEW_CHAT = "new_chat"
+        const val SELECT = "select"
+        const val REGENERATE = "regenerate"
+        const val DISMISS = "dismiss"
+    }
+}
+
+fun ChatUiState.toRemoteSnapshot(host: String): RemoteSnapshot {
+    val credential = settings.credential()
+    val keyOptional = settings.provider == ProviderKind.OPENAI && isLocalBaseUrl(credential.baseUrl)
+    return RemoteSnapshot(
+        host = host,
+        workspace = settings.workspacePath,
+        provider = settings.provider.shortLabel,
+        model = credential.model,
+        ready = (keyOptional || credential.apiKey.isNotBlank()) && credential.model.isNotBlank(),
+        chatId = activeId,
+        title = conversations.firstOrNull { it.id == activeId }?.title.orEmpty(),
+        streaming = isStreaming,
+        status = status,
+        error = error,
+        messages = messages
+            .filter { it.role != Role.SYSTEM }
+            .map { message ->
+                RemoteMessage(
+                    id = message.id,
+                    role = when (message.role) {
+                        Role.USER -> "user"
+                        Role.ASSISTANT -> "assistant"
+                        else -> "tool"
+                    },
+                    text = message.content,
+                    summary = message.toolSummary,
+                    tools = message.toolCalls.map { it.name },
+                    isError = message.isError,
+                )
+            },
+        chats = conversations.take(40).map { RemoteChat(it.id, it.title, it.updatedAt) },
+        approval = pendingApproval?.let {
+            RemoteApproval(it.call.id, it.title, it.detail, it.preview)
+        },
+    )
+}
+
+/** Six digits the desktop shows once and the phone types in. */
+fun newPairCode(): String = Random.nextInt(0, 1_000_000).toString().padStart(6, '0')
+
+/** Parsed `host:port` pair, tolerant of a pasted scheme or path. */
+data class RemoteAddress(val host: String, val port: Int) {
+    val label: String get() = "$host:$port"
+
+    fun controlUrl(code: String): String = "ws://$host:$port/control?code=$code"
+}
+
+fun parseRemoteAddress(raw: String): RemoteAddress? {
+    var text = raw.trim().lowercase()
+    if (text.isEmpty()) return null
+    listOf("ws://", "wss://", "http://", "https://").forEach { scheme ->
+        if (text.startsWith(scheme)) text = text.removePrefix(scheme)
+    }
+    text = text.substringBefore('/').substringBefore(' ').trim()
+    if (text.isEmpty()) return null
+    val host = text.substringBefore(':')
+    if (host.isEmpty()) return null
+    val portText = text.substringAfter(':', "")
+    val port = if (portText.isEmpty()) DEFAULT_REMOTE_PORT else portText.toIntOrNull() ?: return null
+    if (port !in 1..65535) return null
+    return RemoteAddress(host, port)
+}

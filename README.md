@@ -26,6 +26,15 @@ Settings → toggle "Agent tools" and pick a workspace folder. Available tools:
 
 The loop stops after `maxSteps` (default 12, configurable 1–30 in Settings) tool turns. Android builds the chat only and shows "desktop only" where the tools would be.
 
+## Phone control (Android drives the PC)
+
+No coding on the phone. Turn on Settings → Phone control on the desktop app and it hosts a small control server on the local network. On the phone, tap `pc` in the top bar, type the address the desktop shows (`192.168.x.x:8790`) and the six digit pair code. The phone then shows that machine's chat: prompts go to the desktop agent, the transcript mirrors the PC, and edits, writes and commands are approved from the phone.
+
+- The PC hosts, the phone connects. Nothing is relayed through a cloud service, so both devices must be on the same network.
+- The server listens on port 8790 by default (changeable in Settings) and refuses the socket upgrade unless the pair code matches. "new code" rotates it.
+- Allow the app through Windows Firewall on your private network the first time it asks.
+- Keep the address and code filled in on the phone and it reconnects when the app opens.
+
 ## Requirements
 
 - JDK 17
@@ -80,7 +89,8 @@ composeApp/src/commonMain/kotlin/com/drivecode/app/
   chat/       ChatController: streaming, agent loop, approvals
   tools/      tool specs and expect runner
   storage/    Store interface and file store
-  ui/         App, ChatPane, Markdown, Settings, Theme
+  remote/     control protocol, desktop host, phone client
+  ui/         App, ChatPane, RemotePane, RemoteConnect, Markdown, Settings, Theme
   platform/   expect declarations
 composeApp/src/androidMain/  MainActivity, Platform actuals, chat-only tool stub
 composeApp/src/desktopMain/  Main.kt, Platform actuals, DesktopToolRunner

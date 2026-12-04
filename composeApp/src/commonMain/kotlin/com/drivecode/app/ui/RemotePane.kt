@@ -1,0 +1,573 @@
+package com.drivecode.app.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.semantics.Role as SemanticsRole
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.drivecode.app.platform.isTouchPlatform
+import com.drivecode.app.remote.RemoteApproval
+import com.drivecode.app.remote.RemoteMessage
+import com.drivecode.app.remote.RemoteSnapshot
+import kotlinx.coroutines.delay
+
+/**
+ * The chat surface for a phone driving a computer. It renders the snapshot the
+ * desktop pushes and sends prompts, stops and approvals back over the socket.
+ */
+@Composable
+fun RemotePane(
+    snapshot: RemoteSnapshot,
+    onSend: (String) -> Unit,
+    onStop: () -> Unit,
+    onRegenerate: () -> Unit,
+    onApprove: (approved: Boolean, approveTurn: Boolean) -> Unit,
+    onDismissError: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val listState = rememberLazyListState()
+    val last = snapshot.messages.lastOrNull()
+    val lastAssistantId = remember(snapshot.messages) {
+        snapshot.messages.lastOrNull { it.role == "assistant" && it.text.isNotBlank() }?.id
+    }
+
+    LaunchedEffect(snapshot.chatId, snapshot.messages.size, last?.text?.length) {
+        if (snapshot.messages.isNotEmpty()) listState.scrollToItem(snapshot.messages.lastIndex)
+    }
+
+    Column(modifier) {
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            if (snapshot.messages.isEmpty()) {
+                RemoteEmptyState(snapshot)
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize().widthIn(max = LayoutTokens.chatMaxWidth),
+                    contentPadding = PaddingValues(
+                        horizontal = if (isTouchPlatform) Spacing.lg else Spacing.xl,
+                        vertical = Spacing.xl,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.lg),
+                ) {
+                    items(snapshot.messages, key = { it.id }) { message ->
+                        RemoteMessageRow(
+                            message = message,
+                            streaming = snapshot.streaming && message.id == last?.id,
+                            canRegenerate = !snapshot.streaming && message.id == lastAssistantId,
+                            onRegenerate = onRegenerate,
+                        )
+                    }
+                }
+            }
+        }
+
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .imePadding()
+                .padding(horizontal = if (isTouchPlatform) Spacing.lg else Spacing.xl)
+                .padding(bottom = Spacing.md),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Column(Modifier.widthIn(max = LayoutTokens.chatMaxWidth).fillMaxWidth()) {
+                snapshot.error?.let { message ->
+                    Surface(
+                        color = DangerSurface,
+                        shape = RoundedCornerShape(Radius.sm),
+                        border = BorderStroke(Stroke.hairline, Danger.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Danger,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(Modifier.width(Spacing.sm))
+                            CompactTextAction(
+                                label = "dismiss",
+                                onClick = onDismissError,
+                                color = Danger.copy(alpha = 0.8f),
+                                style = MaterialTheme.typography.labelSmall,
+                                minTouchWidth = TouchTokens.buttonMinSize,
+                                minTouchHeight = TouchTokens.actionMinSize,
+                                visualPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xxs),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(Spacing.sm))
+                }
+
+                if (snapshot.status.isNotBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(bottom = Spacing.xs, start = Spacing.xxs),
+                    ) {
+                        Box(Modifier.size(5.dp).clip(CircleShape).background(Accent))
+                        Spacer(Modifier.width(Spacing.sm))
+                        Text(
+                            text = snapshot.status,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Accent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                snapshot.approval?.let { approval ->
+                    RemoteApprovalCard(approval, onApprove)
+                    Spacer(Modifier.height(Spacing.sm))
+                }
+
+                RemoteComposer(snapshot, onSend, onStop)
+
+                Text(
+                    text = if (snapshot.ready) {
+                        "running on ${snapshot.host} · edits and commands need your approval"
+                    } else {
+                        "open Settings on the computer and add a provider key"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSubtle,
+                    modifier = Modifier.padding(top = Spacing.xs, start = Spacing.xs),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RemoteComposer(
+    snapshot: RemoteSnapshot,
+    onSend: (String) -> Unit,
+    onStop: () -> Unit,
+) {
+    var value by remember { mutableStateOf("") }
+
+    Surface(
+        color = SurfaceRaised,
+        shape = RoundedCornerShape(Radius.lg),
+        border = BorderStroke(Stroke.hairline, if (snapshot.streaming) Accent.copy(alpha = 0.4f) else Outline),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.padding(
+                start = Spacing.lg,
+                end = if (isTouchPlatform) Spacing.xs else Spacing.sm,
+                top = if (isTouchPlatform) Spacing.xxs else Spacing.sm,
+                bottom = if (isTouchPlatform) Spacing.xxs else Spacing.sm,
+            ),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            Box(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = if (isTouchPlatform) TouchTokens.buttonMinSize else 0.dp)
+                    .padding(vertical = if (isTouchPlatform) Spacing.md else Spacing.xs),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (value.isEmpty()) {
+                    Text(
+                        text = "Ask this computer to build, fix or explain something",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = TextSubtle,
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = { value = it },
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = TextPrimary),
+                    cursorBrush = SolidColor(Accent),
+                    maxLines = 8,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onPreviewKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyDown &&
+                                event.key == Key.Enter &&
+                                !event.isShiftPressed
+                            ) {
+                                if (value.isNotBlank() && !snapshot.streaming) {
+                                    onSend(value)
+                                    value = ""
+                                }
+                                true
+                            } else {
+                                false
+                            }
+                        },
+                )
+            }
+            Spacer(Modifier.width(if (isTouchPlatform) Spacing.xs else Spacing.sm))
+            if (snapshot.streaming) {
+                PillButton(label = "stop", onClick = onStop)
+            } else {
+                PillButton(
+                    label = "send",
+                    onClick = {
+                        onSend(value)
+                        value = ""
+                    },
+                    primary = true,
+                    enabled = value.isNotBlank(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RemoteEmptyState(snapshot: RemoteSnapshot) {
+    Column(
+        modifier = Modifier
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = Spacing.xl, vertical = Spacing.xl),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        LogoMark(34)
+        Spacer(Modifier.height(Spacing.lg))
+        Text(
+            text = "Controlling ${snapshot.host.ifBlank { "your computer" }}",
+            style = MaterialTheme.typography.headlineSmall,
+            color = TextPrimary,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(Spacing.xs))
+        Text(
+            text = snapshot.workspace.ifBlank { "No project folder selected on the computer" },
+            style = CodeTypography.codeSmall,
+            color = TextMuted,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(max = 420.dp),
+        )
+        Spacer(Modifier.height(Spacing.md))
+        Text(
+            text = "${snapshot.provider} / ${snapshot.model.ifBlank { "no model" }}",
+            style = MaterialTheme.typography.labelMedium,
+            color = TextSubtle,
+        )
+    }
+}
+
+@Composable
+private fun RemoteMessageRow(
+    message: RemoteMessage,
+    streaming: Boolean,
+    canRegenerate: Boolean,
+    onRegenerate: () -> Unit,
+) {
+    when (message.role) {
+        "user" -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Surface(
+                color = SurfaceRaised,
+                shape = RoundedCornerShape(Radius.lg, Radius.lg, Radius.xs, Radius.lg),
+                border = BorderStroke(Stroke.hairline, Outline),
+                modifier = Modifier.widthIn(max = 560.dp),
+            ) {
+                SelectionContainer {
+                    Text(
+                        text = message.text,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = TextPrimary,
+                        modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md),
+                    )
+                }
+            }
+        }
+
+        "tool" -> RemoteToolCard(message)
+
+        else -> {
+            if (message.text.isBlank() && message.tools.isEmpty()) {
+                if (streaming) {
+                    Text(
+                        text = "working on the computer...",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextMuted,
+                    )
+                }
+            } else {
+                val clipboard = LocalClipboardManager.current
+                var copied by remember(message.id) { mutableStateOf(false) }
+
+                LaunchedEffect(copied) {
+                    if (copied) {
+                        delay(2000)
+                        copied = false
+                    }
+                }
+
+                Column(Modifier.fillMaxWidth()) {
+                    if (message.text.isNotBlank()) {
+                        MarkdownText(message.text, Modifier.fillMaxWidth())
+                    }
+                    if (message.tools.isNotEmpty()) {
+                        Spacer(Modifier.height(Spacing.xs))
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                        ) {
+                            message.tools.forEach { tool ->
+                                Surface(
+                                    color = SurfaceRaised,
+                                    shape = RoundedCornerShape(Radius.xs),
+                                    border = BorderStroke(Stroke.hairline, Outline),
+                                ) {
+                                    Text(
+                                        text = tool,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextMuted,
+                                        modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 3.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (streaming && message.text.isNotBlank()) {
+                        Spacer(Modifier.height(Spacing.xxs))
+                        Text(
+                            text = "▍",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Accent,
+                        )
+                    } else if (!streaming && message.text.isNotBlank()) {
+                        Spacer(Modifier.height(Spacing.xs))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(
+                                if (isTouchPlatform) Spacing.xs else Spacing.sm
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CompactTextAction(
+                                label = if (copied) "copied" else "copy",
+                                onClick = {
+                                    clipboard.setText(AnnotatedString(message.text))
+                                    copied = true
+                                },
+                                color = if (copied) Accent else TextSubtle,
+                                style = MaterialTheme.typography.labelSmall,
+                                minTouchWidth = TouchTokens.actionMinSize,
+                                minTouchHeight = TouchTokens.actionMinSize,
+                                visualPadding = PaddingValues(horizontal = Spacing.xs, vertical = Spacing.xxs),
+                                contentAlignment = Alignment.CenterStart,
+                            )
+                            if (canRegenerate) {
+                                CompactTextAction(
+                                    label = "retry",
+                                    onClick = onRegenerate,
+                                    color = TextSubtle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    minTouchWidth = TouchTokens.actionMinSize,
+                                    minTouchHeight = TouchTokens.actionMinSize,
+                                    visualPadding = PaddingValues(horizontal = Spacing.xs, vertical = Spacing.xxs),
+                                    contentAlignment = Alignment.CenterStart,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RemoteToolCard(message: RemoteMessage) {
+    var expanded by remember(message.id) { mutableStateOf(false) }
+    val indicator = if (message.isError) Danger else Accent
+    val header = message.summary.ifBlank { "tool result" }
+    val summary = message.text.lineSequence().firstOrNull().orEmpty().take(120)
+
+    Surface(
+        color = if (message.isError) DangerSurface else Surface,
+        shape = RoundedCornerShape(Radius.sm),
+        border = BorderStroke(Stroke.hairline, if (message.isError) Danger.copy(alpha = 0.3f) else Outline),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = if (isTouchPlatform) TouchTokens.buttonMinSize else 0.dp)
+                .clickable(role = SemanticsRole.Button, onClick = { expanded = !expanded })
+                .padding(horizontal = Spacing.lg, vertical = Spacing.md)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(5.dp).clip(CircleShape).background(indicator))
+                Spacer(Modifier.width(Spacing.sm))
+                Text(
+                    text = header,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (message.isError) Danger else TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(Spacing.md))
+                Text(
+                    text = if (expanded) "hide" else "show",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextMuted,
+                )
+            }
+            Spacer(Modifier.height(Spacing.xs))
+            SelectionContainer {
+                Text(
+                    text = if (expanded) message.text else summary,
+                    style = CodeTypography.codeSmall,
+                    color = if (message.isError) Danger.copy(alpha = 0.9f) else TextMuted,
+                    maxLines = if (expanded) 200 else 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RemoteApprovalCard(
+    approval: RemoteApproval,
+    onApprove: (Boolean, Boolean) -> Unit,
+) {
+    Surface(
+        color = SurfaceRaised,
+        shape = RoundedCornerShape(Radius.md),
+        border = BorderStroke(Stroke.hairline, Accent.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        BoxWithConstraints(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Spacing.lg, vertical = Spacing.md)
+        ) {
+            val stacked = maxWidth < 520.dp
+            Column(Modifier.fillMaxWidth()) {
+                if (stacked) {
+                    Column {
+                        Text(
+                            text = approval.title.uppercase(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Accent,
+                        )
+                        Spacer(Modifier.height(Spacing.xxs))
+                        Text(
+                            text = approval.detail,
+                            style = CodeTypography.codeSmall,
+                            color = TextPrimary,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Spacer(Modifier.height(Spacing.xs))
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PillButton(label = "deny", onClick = { onApprove(false, false) })
+                        PillButton(label = "approve turn", onClick = { onApprove(true, true) })
+                        PillButton(label = "approve", onClick = { onApprove(true, false) }, primary = true)
+                    }
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = approval.title.uppercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Accent,
+                            )
+                            Spacer(Modifier.height(Spacing.xxs))
+                            Text(
+                                text = approval.detail,
+                                style = CodeTypography.codeSmall,
+                                color = TextPrimary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(Modifier.width(Spacing.md))
+                        PillButton(label = "deny", onClick = { onApprove(false, false) })
+                        Spacer(Modifier.width(Spacing.sm))
+                        PillButton(label = "approve turn", onClick = { onApprove(true, true) })
+                        Spacer(Modifier.width(Spacing.sm))
+                        PillButton(label = "approve", onClick = { onApprove(true, false) }, primary = true)
+                    }
+                }
+
+                if (approval.preview.isNotBlank()) {
+                    Spacer(Modifier.height(Spacing.md))
+                    val previewShape = RoundedCornerShape(Radius.sm)
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(previewShape)
+                            .background(CodeBg)
+                            .border(Stroke.hairline, OutlineSubtle, previewShape)
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = Spacing.md, vertical = Spacing.sm)
+                    ) {
+                        Text(
+                            text = approval.preview,
+                            style = CodeTypography.codeSmall,
+                            color = TextMuted,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

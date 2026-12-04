@@ -31,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,6 +65,8 @@ import com.drivecode.app.platform.isTouchPlatform
 import com.drivecode.app.platform.openDirectoryPicker
 import com.drivecode.app.platform.platformLabel
 import com.drivecode.app.platform.supportsAgentTools
+import com.drivecode.app.remote.RemoteClient
+import com.drivecode.app.remote.RemoteUiState
 import kotlinx.coroutines.launch
 
 @Composable
@@ -72,6 +75,17 @@ fun DriveCodeApp(controller: ChatController = remember { ChatController() }) {
     val scope = rememberCoroutineScope()
     var showSettings by remember { mutableStateOf(false) }
     var showChats by remember { mutableStateOf(false) }
+    var showConnect by remember { mutableStateOf(false) }
+    var showRemoteChats by remember { mutableStateOf(false) }
+    val remote = remember { RemoteClient() }
+    val remoteState by remote.state.collectAsState()
+
+    LaunchedEffect(Unit) {
+        val saved = state.settings
+        if (!supportsAgentTools && saved.remoteHost.isNotBlank() && saved.remoteCode.isNotBlank()) {
+            remote.connect(saved.remoteHost, saved.remoteCode)
+        }
+    }
 
     fun pickFolder() {
         scope.launch {
@@ -94,6 +108,16 @@ fun DriveCodeApp(controller: ChatController = remember { ChatController() }) {
 
                         event.key == Key.Escape && showChats -> {
                             showChats = false
+                            true
+                        }
+
+                        event.key == Key.Escape && showConnect -> {
+                            showConnect = false
+                            true
+                        }
+
+                        event.key == Key.Escape && showRemoteChats -> {
+                            showRemoteChats = false
                             true
                         }
 
@@ -132,19 +156,38 @@ fun DriveCodeApp(controller: ChatController = remember { ChatController() }) {
                     Column(Modifier.weight(1f).fillMaxHeight()) {
                         TopBar(
                             state = state,
+                            remote = remoteState,
                             compact = !wide,
                             onOpenChats = { showChats = true },
                             onNewChat = controller::newChat,
                             onOpenSettings = { showSettings = true },
                             onPickFolder = ::pickFolder,
+                            onOpenConnect = { showConnect = true },
+                            onOpenRemoteChats = { showRemoteChats = true },
                         )
-                        ChatPane(
-                            state = state,
-                            controller = controller,
-                            onOpenSettings = { showSettings = true },
-                            onPickFolder = ::pickFolder,
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                        )
+                        val snapshot = remoteState.snapshot
+                        if (remoteState.connected && snapshot != null) {
+                            RemotePane(
+                                snapshot = snapshot,
+                                onSend = remote::send,
+                                onStop = remote::stop,
+                                onRegenerate = remote::regenerate,
+                                onApprove = { approved, approveTurn ->
+                                    remote.resolveApproval(approved, approveTurn)
+                                },
+                                onDismissError = remote::dismissError,
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                            )
+                        } else {
+                            ChatPane(
+                                state = state,
+                                controller = controller,
+                                onOpenSettings = { showSettings = true },
+                                onPickFolder = ::pickFolder,
+                                onConnectRemote = if (supportsAgentTools) null else ({ showConnect = true }),
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                            )
+                        }
                     }
                 }
 
@@ -164,6 +207,28 @@ fun DriveCodeApp(controller: ChatController = remember { ChatController() }) {
                             controller = controller,
                             modifier = Modifier.fillMaxHeight(),
                             onNavigate = { showChats = false },
+                        )
+                    }
+                }
+
+                val remoteSnapshot = remoteState.snapshot
+                if (showRemoteChats && remoteSnapshot != null) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.56f))
+                            .clickable { showRemoteChats = false }
+                    )
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
+                        RemoteChatsPanel(
+                            snapshot = remoteSnapshot,
+                            onSelect = remote::select,
+                            onNewChat = remote::newChat,
+                            onDismiss = { showRemoteChats = false },
+                            modifier = Modifier
+                                .widthIn(min = 240.dp, max = 300.dp)
+                                .fillMaxHeight()
+                                .imePadding(),
                         )
                     }
                 }
@@ -190,6 +255,38 @@ fun DriveCodeApp(controller: ChatController = remember { ChatController() }) {
                             .fillMaxWidth(0.94f)
                             .widthIn(max = LayoutTokens.settingsMaxWidth)
                             .fillMaxHeight(0.90f),
+                    )
+                }
+            }
+
+            if (showConnect) {
+                Box(Modifier.fillMaxSize().imePadding()) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.64f))
+                            .clickable { showConnect = false }
+                    )
+                    RemoteConnectPanel(
+                        remote = remoteState,
+                        initialHost = state.settings.remoteHost,
+                        initialCode = state.settings.remoteCode,
+                        onConnect = { address, code ->
+                            remote.connect(address, code)
+                            controller.updateSettings(
+                                state.settings.copy(
+                                    remoteHost = address.trim(),
+                                    remoteCode = code.trim(),
+                                )
+                            )
+                        },
+                        onDisconnect = { remote.disconnect() },
+                        onDismiss = { showConnect = false },
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .fillMaxWidth(0.94f)
+                            .widthIn(max = 460.dp)
+                            .fillMaxHeight(0.86f),
                     )
                 }
             }
@@ -262,15 +359,21 @@ fun PillButton(
 @Composable
 private fun TopBar(
     state: ChatUiState,
+    remote: RemoteUiState,
     compact: Boolean,
     onOpenChats: () -> Unit,
     onNewChat: () -> Unit,
     onOpenSettings: () -> Unit,
     onPickFolder: () -> Unit,
+    onOpenConnect: () -> Unit,
+    onOpenRemoteChats: () -> Unit,
 ) {
+    val snapshot = if (remote.connected) remote.snapshot else null
     val credential = state.settings.credential()
-    val providerLabel = if (compact) state.settings.provider.shortLabel else state.settings.provider.label
-    val modelLabel = credential.model.ifBlank { "no model" }
+    val providerLabel = snapshot?.host?.takeIf { it.isNotBlank() }
+        ?: if (compact) state.settings.provider.shortLabel else state.settings.provider.label
+    val modelLabel = snapshot?.let { folderNameOf(it.workspace) ?: "no folder" }
+        ?: credential.model.ifBlank { "no model" }
     val providerStyle = MaterialTheme.typography.titleSmall.toSpanStyle().copy(color = TextPrimary)
     val slashStyle = MaterialTheme.typography.labelMedium.toSpanStyle().copy(color = TextSubtle)
     val modelStyle = MaterialTheme.typography.labelMedium.toSpanStyle().copy(color = TextMuted)
@@ -286,7 +389,7 @@ private fun TopBar(
         ) {
             if (compact) {
                 CompactTouchSurface(
-                    onClick = onOpenChats,
+                    onClick = if (snapshot != null) onOpenRemoteChats else onOpenChats,
                     shape = RoundedCornerShape(Radius.sm),
                     color = SurfaceRaised,
                     border = BorderStroke(Stroke.hairline, Outline),
@@ -310,7 +413,7 @@ private fun TopBar(
                 contentAlignment = Alignment.CenterStart,
             ) {
                 CompactTouchSurface(
-                    onClick = onOpenSettings,
+                    onClick = if (snapshot != null) onOpenConnect else onOpenSettings,
                     shape = RoundedCornerShape(Radius.sm),
                     color = Color.Transparent,
                     minTouchWidth = TouchTokens.buttonMinSize,
@@ -342,11 +445,7 @@ private fun TopBar(
 
             if (supportsAgentTools) {
                 val folderName = remember(state.settings.workspacePath) {
-                    state.settings.workspacePath
-                        .takeIf { it.isNotBlank() }
-                        ?.trimEnd('/', '\\')
-                        ?.substringAfterLast('/')
-                        ?.substringAfterLast('\\')
+                    folderNameOf(state.settings.workspacePath)
                 }
                 CompactTouchSurface(
                     onClick = onPickFolder,
@@ -378,6 +477,21 @@ private fun TopBar(
                 Spacer(Modifier.width(Spacing.sm))
             }
 
+            if (!supportsAgentTools) {
+                CompactTextAction(
+                    label = "pc",
+                    onClick = onOpenConnect,
+                    color = if (snapshot != null) Accent else TextMuted,
+                    style = MaterialTheme.typography.labelLarge,
+                    minTouchWidth = TouchTokens.buttonMinSize,
+                    minTouchHeight = TouchTokens.buttonMinSize,
+                    visualPadding = PaddingValues(
+                        horizontal = if (compact) Spacing.sm else Spacing.md,
+                        vertical = Spacing.xs,
+                    ),
+                    visualShape = RoundedCornerShape(Radius.sm),
+                )
+            }
             CompactTextAction(
                 label = "+ new",
                 onClick = onNewChat,
@@ -580,6 +694,13 @@ fun ChatListPanel(
         }
     }
 }
+
+private fun folderNameOf(path: String): String? = path
+    .takeIf { it.isNotBlank() }
+    ?.trimEnd('/', '\\')
+    ?.substringAfterLast('/')
+    ?.substringAfterLast('\\')
+    ?.takeIf { it.isNotBlank() }
 
 @Composable
 private fun ConversationRow(

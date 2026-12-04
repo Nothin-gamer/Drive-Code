@@ -17,6 +17,8 @@ actual val isTouchPlatform: Boolean = true
 /** Android has no user-facing project folder, so the desktop agent tools stay off. */
 actual suspend fun openDirectoryPicker(initialPath: String): String? = null
 
+actual fun localNetworkAddresses(): List<String> = emptyList()
+
 actual class PlatformStorage actual constructor() {
 
     private val prefs

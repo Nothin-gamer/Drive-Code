@@ -76,6 +76,7 @@ fun ChatPane(
     onOpenSettings: () -> Unit,
     onPickFolder: () -> Unit,
     modifier: Modifier = Modifier,
+    onConnectRemote: (() -> Unit)? = null,
 ) {
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -125,6 +126,7 @@ fun ChatPane(
                     onSend = controller::send,
                     onOpenSettings = onOpenSettings,
                     onPickFolder = onPickFolder,
+                    onConnectRemote = onConnectRemote,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
@@ -333,6 +335,7 @@ private fun EmptyState(
     onOpenSettings: () -> Unit,
     onPickFolder: () -> Unit,
     modifier: Modifier = Modifier,
+    onConnectRemote: (() -> Unit)? = null,
 ) {
     val suggestions = remember(toolsAvailable) {
         if (toolsAvailable) {
@@ -369,12 +372,37 @@ private fun EmptyState(
         )
         Spacer(Modifier.height(Spacing.xs))
         Text(
-            text = "Compact coding workspace for Windows and Android. Chat, write code, and inspect or edit local projects on desktop.",
+            text = if (onConnectRemote != null) {
+                "Connect to your computer and it writes the code, runs the commands and asks you to approve edits from here."
+            } else {
+                "Compact coding workspace for Windows and Android. Chat, write code, and inspect or edit local projects on desktop."
+            },
             style = MaterialTheme.typography.bodyMedium,
             color = TextMuted,
             textAlign = TextAlign.Center,
             modifier = Modifier.widthIn(max = 440.dp),
         )
+
+        onConnectRemote?.let { connect ->
+            Spacer(Modifier.height(Spacing.lg))
+            CompactTouchSurface(
+                onClick = connect,
+                color = AccentDim,
+                shape = RoundedCornerShape(Radius.sm),
+                border = BorderStroke(Stroke.hairline, Accent.copy(alpha = 0.35f)),
+                minTouchWidth = TouchTokens.buttonMinSize,
+                minTouchHeight = TouchTokens.buttonMinSize,
+                contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.sm),
+            ) {
+                Text(
+                    text = "Control your PC →",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Accent,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
 
         if (needsSetup || (supportsAgentTools && !toolsAvailable)) {
             Spacer(Modifier.height(if (isTouchPlatform) Spacing.md else Spacing.lg))

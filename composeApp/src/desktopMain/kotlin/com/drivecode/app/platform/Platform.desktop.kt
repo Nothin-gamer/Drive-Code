@@ -31,6 +31,17 @@ actual suspend fun openDirectoryPicker(initialPath: String): String? = withConte
     }
 }
 
+actual fun localNetworkAddresses(): List<String> = runCatching {
+    java.net.NetworkInterface.getNetworkInterfaces().toList()
+        .filter { it.isUp && !it.isLoopback }
+        .flatMap { it.inetAddresses.toList() }
+        .filterIsInstance<java.net.Inet4Address>()
+        .filter { it.isSiteLocalAddress }
+        .mapNotNull { it.hostAddress }
+        .filter { it.isNotBlank() }
+        .distinct()
+}.getOrDefault(emptyList())
+
 actual class PlatformStorage actual constructor() {
 
     private val dir: File = run {

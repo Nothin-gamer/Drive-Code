@@ -1,6 +1,7 @@
 package com.drivecode.app.model
 
 import com.drivecode.app.platform.nowMillis
+import com.drivecode.app.remote.DEFAULT_REMOTE_PORT
 import kotlinx.serialization.Serializable
 import kotlin.random.Random
 
@@ -102,7 +103,12 @@ data class AppSettings(
     val systemPrompt: String = DEFAULT_SYSTEM_PROMPT,
     val agentEnabled: Boolean = true,
     val workspacePath: String = "",
-    val maxSteps: Int = 12
+    val maxSteps: Int = 12,
+    val phoneControlEnabled: Boolean = false,
+    val phoneControlPort: Int = DEFAULT_REMOTE_PORT,
+    val phoneControlCode: String = "",
+    val remoteHost: String = "",
+    val remoteCode: String = "",
 ) {
     fun credential(): Credential = when (provider) {
         ProviderKind.OPENAI -> openai

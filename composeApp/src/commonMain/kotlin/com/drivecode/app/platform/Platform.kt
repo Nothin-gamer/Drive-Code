@@ -15,6 +15,9 @@ expect val isTouchPlatform: Boolean
 /** A single user-visible terminal/desktop shell. */
 expect suspend fun openDirectoryPicker(initialPath: String): String?
 
+/** IPv4 addresses this machine answers on from the local network. */
+expect fun localNetworkAddresses(): List<String>
+
 /** Persistent key/value text storage (settings + conversations). */
 expect class PlatformStorage() {
     fun read(name: String): String?

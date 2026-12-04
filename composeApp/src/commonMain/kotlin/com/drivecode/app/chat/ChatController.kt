@@ -13,6 +13,11 @@ import com.drivecode.app.model.isLocalBaseUrl
 import com.drivecode.app.model.newId
 import com.drivecode.app.model.summarizeTitle
 import com.drivecode.app.platform.nowMillis
+import com.drivecode.app.platform.supportsAgentTools
+import com.drivecode.app.remote.DEFAULT_REMOTE_PORT
+import com.drivecode.app.remote.RemoteHost
+import com.drivecode.app.remote.RemoteHostStatus
+import com.drivecode.app.remote.newPairCode
 import com.drivecode.app.storage.FileStore
 import com.drivecode.app.storage.Store
 import com.drivecode.app.tools.ToolResult
@@ -53,6 +58,7 @@ data class ChatUiState(
     val error: String? = null,
     val pendingApproval: PendingApproval? = null,
     val toolsAvailable: Boolean = false,
+    val phoneControl: RemoteHostStatus = RemoteHostStatus(),
 )
 
 class ChatController(
@@ -65,7 +71,9 @@ class ChatController(
 
     private val conversations = mutableListOf<Conversation>()
     private var active: Conversation? = null
-    private var settings: AppSettings = store.loadSettings()
+    private var settings: AppSettings = store.loadSettings().normalizedPhoneSettings()
+    private val phoneHost: RemoteHost by lazy { RemoteHost(this) }
+    private var phoneConfig: Triple<Boolean, Int, String>? = null
     private var toolRunner: ToolRunner? = null
     private var job: Job? = null
     private var approval: CompletableDeferred<ApprovalDecision>? = null
@@ -75,6 +83,7 @@ class ChatController(
         active = conversations.maxByOrNull { it.updatedAt } ?: conversations.firstOrNull()
         refreshToolRunner()
         publish()
+        applyPhoneControl()
     }
 
     fun newChat() {
@@ -112,9 +121,10 @@ class ChatController(
     }
 
     fun updateSettings(next: AppSettings) {
-        settings = next
-        store.saveSettings(next)
+        settings = next.normalizedPhoneSettings()
+        store.saveSettings(settings)
         refreshToolRunner()
+        applyPhoneControl()
         _state.update { it.copy(error = null) }
         publish()
     }
@@ -434,6 +444,29 @@ class ChatController(
         toolRunner = if (settings.agentEnabled) createToolRunner(settings.workspacePath) else null
     }
 
+    /** Starts or stops the desktop control server when the phone settings change. */
+    private fun applyPhoneControl() {
+        if (!supportsAgentTools) {
+            _state.update { it.copy(phoneControl = RemoteHostStatus()) }
+            return
+        }
+        val enabled = settings.phoneControlEnabled && settings.phoneControlCode.isNotBlank()
+        val config = Triple(enabled, settings.phoneControlPort, settings.phoneControlCode)
+        if (config == phoneConfig) return
+        phoneConfig = config
+        if (!enabled) {
+            phoneHost.stop()
+            _state.update { it.copy(phoneControl = RemoteHostStatus()) }
+            return
+        }
+        val failure = phoneHost.start(config.second, config.third) { status ->
+            _state.update { it.copy(phoneControl = status) }
+        }
+        if (failure != null) {
+            _state.update { it.copy(phoneControl = RemoteHostStatus(error = failure)) }
+        }
+    }
+
     private fun replace(conversation: Conversation) {
         val index = conversations.indexOfFirst { it.id == conversation.id }
         if (index >= 0) conversations[index] = conversation else conversations += conversation
@@ -455,5 +488,17 @@ class ChatController(
                 toolsAvailable = toolRunner != null,
             )
         }
+    }
+}
+
+/** Keeps the control server on a usable port and gives it a code the first time it is on. */
+private fun AppSettings.normalizedPhoneSettings(): AppSettings {
+    val port = phoneControlPort.takeIf { it in 1024..65535 } ?: DEFAULT_REMOTE_PORT
+    val code = phoneControlCode.trim().filter { it.isDigit() }.take(6)
+    val fixedCode = if (phoneControlEnabled && code.length < 4) newPairCode() else code
+    return if (port == phoneControlPort && fixedCode == phoneControlCode) {
+        this
+    } else {
+        copy(phoneControlPort = port, phoneControlCode = fixedCode)
     }
 }

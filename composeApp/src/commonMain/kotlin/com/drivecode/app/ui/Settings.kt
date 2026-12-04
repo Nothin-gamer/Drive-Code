@@ -44,7 +44,9 @@ import com.drivecode.app.model.AppSettings
 import com.drivecode.app.model.DEFAULT_SYSTEM_PROMPT
 import com.drivecode.app.model.ProviderKind
 import com.drivecode.app.platform.isTouchPlatform
+import com.drivecode.app.platform.localNetworkAddresses
 import com.drivecode.app.platform.supportsAgentTools
+import com.drivecode.app.remote.newPairCode
 import kotlinx.coroutines.launch
 
 @Composable
@@ -315,6 +317,124 @@ fun SettingsPanel(
                         color = TextSubtle,
                         modifier = Modifier.padding(top = Spacing.sm),
                     )
+
+                    Spacer(Modifier.height(Spacing.xl))
+                    HorizontalDivider(thickness = Stroke.hairline, color = OutlineSubtle)
+                    Spacer(Modifier.height(Spacing.lg))
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = "Phone control",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = TextPrimary,
+                            )
+                            Text(
+                                text = "Your phone sends prompts and approves edits over the local network.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextMuted,
+                            )
+                        }
+                        Spacer(Modifier.width(Spacing.md))
+                        Switch(
+                            checked = draft.phoneControlEnabled,
+                            onCheckedChange = { enabled ->
+                                draft = draft.copy(
+                                    phoneControlEnabled = enabled,
+                                    phoneControlCode = if (enabled && draft.phoneControlCode.length < 4) {
+                                        newPairCode()
+                                    } else {
+                                        draft.phoneControlCode
+                                    },
+                                )
+                            },
+                            modifier = Modifier.scale(0.82f),
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = AccentInk,
+                                checkedTrackColor = Accent,
+                                uncheckedThumbColor = TextMuted,
+                                uncheckedTrackColor = SurfaceHover,
+                                uncheckedBorderColor = Outline,
+                            ),
+                        )
+                    }
+
+                    if (draft.phoneControlEnabled) {
+                        Spacer(Modifier.height(Spacing.md))
+                        Surface(
+                            color = SurfaceRaised,
+                            shape = RoundedCornerShape(Radius.sm),
+                            border = BorderStroke(Stroke.hairline, Outline),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Label("pair code")
+                                    Text(
+                                        text = draft.phoneControlCode,
+                                        style = CodeTypography.code.copy(color = Accent),
+                                    )
+                                }
+                                PillButton(
+                                    label = "new code",
+                                    onClick = { draft = draft.copy(phoneControlCode = newPairCode()) },
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(Spacing.md))
+                        CompactField(
+                            label = "port",
+                            value = draft.phoneControlPort.toString(),
+                            hint = "8790",
+                            mono = true,
+                            onChange = { typed ->
+                                val digits = typed.filter { it.isDigit() }.take(5)
+                                val parsed = digits.toIntOrNull()
+                                draft = if (parsed == null || parsed in 1024..65535) {
+                                    draft.copy(phoneControlPort = parsed ?: draft.phoneControlPort)
+                                } else {
+                                    draft
+                                }
+                            },
+                        )
+
+                        val addresses = remember(draft.phoneControlEnabled) { localNetworkAddresses() }
+                        if (addresses.isNotEmpty()) {
+                            Spacer(Modifier.height(Spacing.md))
+                            Label("phone connects to")
+                            Spacer(Modifier.height(Spacing.xs))
+                            addresses.forEach { address ->
+                                Text(
+                                    text = "$address:${draft.phoneControlPort}",
+                                    style = CodeTypography.codeSmall.copy(color = TextSecondary),
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(Spacing.md))
+                        Text(
+                            text = when {
+                                state.phoneControl.error != null -> state.phoneControl.error ?: ""
+                                state.phoneControl.running && state.phoneControl.clients > 0 ->
+                                    "${state.phoneControl.clients} phone connected on port ${state.phoneControl.port}."
+
+                                state.phoneControl.running ->
+                                    "Waiting for a phone on port ${state.phoneControl.port}."
+
+                                else -> "Saved settings start the server. Save to apply changes."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = when {
+                                state.phoneControl.error != null -> Danger
+                                state.phoneControl.running -> Accent
+                                else -> TextSubtle
+                            },
+                        )
+                    }
                 }
             }
 
