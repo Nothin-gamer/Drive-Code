@@ -495,13 +495,13 @@ fun SettingsPanel(
     }
 }
 
-@Composable
 private fun folderName(path: String): String =
     path.trimEnd('/', '\\')
         .substringAfterLast('/')
         .substringAfterLast('\\')
         .ifBlank { path }
 
+@Composable
 private fun PresetRow(
     items: List<Pair<String, String>>,
     selected: String,
