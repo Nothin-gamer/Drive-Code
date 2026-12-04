@@ -67,6 +67,7 @@ class GeminiProvider(
             url = endpoint,
             body = payload,
             headers = mapOf("x-goog-api-key" to apiKey),
+            onRetry = { attempt, seconds -> emit(LlmEvent.Retry(attempt, seconds)) },
         ) { data ->
             val chunk = parseSseJson(data) ?: return@streamSse
             chunk["error"]?.let { err ->

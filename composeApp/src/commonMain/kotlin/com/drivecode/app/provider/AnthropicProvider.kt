@@ -62,6 +62,7 @@ class AnthropicProvider(
                 "x-api-key" to apiKey,
                 "anthropic-version" to "2023-06-01",
             ),
+            onRetry = { attempt, seconds -> emit(LlmEvent.Retry(attempt, seconds)) },
         ) { data ->
             val event = parseSseJson(data) ?: return@streamSse
             when (event.string("type")) {

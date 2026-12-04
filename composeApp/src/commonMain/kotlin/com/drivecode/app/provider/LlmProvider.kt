@@ -32,6 +32,7 @@ data class LlmRequest(
 sealed interface LlmEvent {
     data class Text(val delta: String) : LlmEvent
     data class ToolCalls(val calls: List<ToolCall>) : LlmEvent
+    data class Retry(val attempt: Int, val seconds: Long) : LlmEvent
     data class Usage(
         val inputTokens: Int,
         val outputTokens: Int,
@@ -45,7 +46,11 @@ interface LlmProvider {
     fun stream(request: LlmRequest): Flow<LlmEvent>
 }
 
-class ProviderException(message: String) : Exception(message)
+class ProviderException(
+    message: String,
+    val statusCode: Int? = null,
+    val retryAfterSeconds: Long? = null,
+) : Exception(message)
 
 internal fun textOf(element: JsonElement?): String? =
     (element as? JsonPrimitive)?.contentOrNull

@@ -336,10 +336,22 @@ class ChatController(
                         contextInfo = contextInfo.copy(
                             used = contextInfo.used + ContextWindow.estimateTokens(event.delta)
                         )
+                        if (_state.value.status.isNotEmpty()) {
+                            _state.update { it.copy(status = "") }
+                        }
                         publish()
                     }
 
                     is LlmEvent.ToolCalls -> calls += event.calls
+
+                    is LlmEvent.Retry -> {
+                        _state.update {
+                            it.copy(
+                                status = "Provider is busy. Retrying in ${event.seconds}s (attempt ${event.attempt})."
+                            )
+                        }
+                        publish()
+                    }
 
                     is LlmEvent.Usage -> {
                         conversation = conversation.copy(

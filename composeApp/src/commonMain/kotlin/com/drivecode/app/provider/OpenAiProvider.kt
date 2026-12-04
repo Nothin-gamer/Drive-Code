@@ -66,7 +66,12 @@ class OpenAiProvider(
         val calls = LinkedHashMap<Int, OpenAiCallAccumulator>()
         var stopReason: String? = null
 
-        streamSse(endpoint, payload, headers) { data ->
+        streamSse(
+            url = endpoint,
+            body = payload,
+            headers = headers,
+            onRetry = { attempt, seconds -> emit(LlmEvent.Retry(attempt, seconds)) },
+        ) { data ->
             if (data == "[DONE]") return@streamSse
             val chunk = parseSseJson(data) ?: return@streamSse
             chunk["error"]?.let { err ->

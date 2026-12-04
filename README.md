@@ -14,7 +14,7 @@ Keys are entered in the app under Settings and stored on the device. Nothing is 
 | Gemini | `https://generativelanguage.googleapis.com` | sent as `x-goog-api-key` |
 | Anthropic | `https://api.anthropic.com` | native messages API |
 
-Responses stream over SSE. Tool calls are parsed per provider so the agent loop behaves the same on all three.
+Responses stream over SSE. Tool calls are parsed per provider so the agent loop behaves the same on all three. Rate limits and server errors are retried up to three times with backoff, honoring `Retry-After`, and the status line shows the wait.
 
 ## Agent tools (desktop only)
 
