@@ -336,7 +336,8 @@ class ChatController(
                         )
                         active = conversation
                         replace(conversation)
-                        store.saveConversation(conversation)
+                        // The step saves once the stream ends; usage can arrive on
+                        // many chunks and the file write would repeat each time.
                         contextInfo = contextInfo.copy(
                             lastInput = event.inputTokens,
                             lastOutput = event.outputTokens,
