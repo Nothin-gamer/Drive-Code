@@ -6,7 +6,7 @@ Built with Compose Multiplatform, Ktor and kotlinx-serialization. One shared `co
 
 ## Providers
 
-Keys are entered in the app under Settings and stored on the device. Nothing is baked into the repo.
+Keys are entered in the app under Settings and stored on the device in encrypted form (Android Keystore, Windows DPAPI). Nothing is baked into the repo. The `test connection` button under the model field lists the provider's models, so a wrong key, base URL or model name shows up before you send a prompt.
 
 | Provider | Endpoint | Notes |
 | --- | --- | --- |
@@ -46,6 +46,7 @@ No coding on the phone. Turn on Settings → Phone control on the desktop app an
 - The server listens on port 8790 by default (changeable in Settings) and refuses the socket upgrade unless the pair code matches. "new code" rotates it.
 - Allow the app through Windows Firewall on your private network the first time it asks.
 - Keep the address and code filled in on the phone and it reconnects when the app opens.
+- The phone transcript follows new output only while it is scrolled to the end. Scroll up to keep your place, and a `↓ latest` chip jumps back to the newest message.
 
 ## Requirements
 
@@ -89,6 +90,7 @@ Release builds need your own signing config added to `composeApp/build.gradle.kt
 
 - Android: SharedPreferences.
 - Desktop: JSON files in `%APPDATA%/DriveCode` on Windows, `~/.drivecode` elsewhere. One file per conversation plus `settings.json`.
+- API keys are not in `settings.json`; they live in the platform secret store (`secrets.properties` behind DPAPI on Windows, AES-GCM through Android Keystore on Android) and are kept out of Android backups.
 
 No database, no cloud sync. Deleting those folders resets the app.
 
@@ -103,7 +105,8 @@ composeApp/src/commonMain/kotlin/com/drivecode/app/
   storage/    Store interface and file store
   remote/     control protocol, desktop host, phone client
   ui/         App, ChatPane, RemotePane, RemoteConnect, Markdown, Settings, Theme
-  platform/   expect declarations
+  platform/   expect declarations, secret store
+composeApp/src/commonMain/composeResources/values/strings.xml  UI copy
 composeApp/src/androidMain/  MainActivity, Platform actuals, chat-only tool stub
 composeApp/src/desktopMain/  Main.kt, Platform actuals, DesktopToolRunner
 ```

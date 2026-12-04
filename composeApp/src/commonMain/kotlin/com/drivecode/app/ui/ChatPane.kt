@@ -66,10 +66,12 @@ import com.drivecode.app.model.ChatMessage
 import com.drivecode.app.model.ProviderKind
 import com.drivecode.app.model.Role
 import com.drivecode.app.model.isLocalBaseUrl
+import com.drivecode.app.resources.*
 import com.drivecode.app.platform.isTouchPlatform
 import com.drivecode.app.platform.readClipboardImage
 import com.drivecode.app.platform.rememberImagePicker
 import com.drivecode.app.util.formatBytes
+import org.jetbrains.compose.resources.stringResource
 import com.drivecode.app.platform.supportsAgentTools
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -182,7 +184,7 @@ fun ChatPane(
                             .padding(bottom = if (isTouchPlatform) Spacing.xs else Spacing.md),
                     ) {
                         Text(
-                            text = "↓ latest",
+                            text = stringResource(Res.string.chat_jump_latest),
                             style = MaterialTheme.typography.labelMedium,
                             color = TextSecondary,
                             maxLines = 1,
@@ -261,9 +263,9 @@ private fun BottomArea(
 
             Text(
                 text = if (supportsAgentTools) {
-                    "enter send · shift+enter newline · edits, writes and commands require approval"
+                    stringResource(Res.string.chat_footer_agent)
                 } else {
-                    "enter send · shift+enter newline"
+                    stringResource(Res.string.chat_footer_plain)
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = TextSubtle,
@@ -317,13 +319,13 @@ private fun Composer(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "editing an earlier prompt",
+                        text = stringResource(Res.string.chat_editing),
                         style = MaterialTheme.typography.labelSmall,
                         color = Accent,
                         modifier = Modifier.weight(1f),
                     )
                     CompactTextAction(
-                        label = "cancel",
+                        label = stringResource(Res.string.chat_cancel),
                         onClick = onCancelEdit,
                         color = TextMuted,
                         style = MaterialTheme.typography.labelSmall,
@@ -351,7 +353,11 @@ private fun Composer(
                                 .padding(start = Spacing.sm, end = Spacing.xxs),
                         ) {
                             Text(
-                                text = "${image.name} · ${formatBytes(image.byteCount)}",
+                                text = stringResource(
+                                    Res.string.chat_image_chip,
+                                    image.name,
+                                    formatBytes(image.byteCount),
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextSecondary,
                                 maxLines = 1,
@@ -388,9 +394,9 @@ private fun Composer(
                     if (value.isEmpty()) {
                         Text(
                             text = if (state.toolsAvailable) {
-                                "Ask to explore, fix, or build in your project"
+                                stringResource(Res.string.chat_placeholder_tools)
                             } else {
-                                "Ask for a feature, a fix, or paste an error"
+                                stringResource(Res.string.chat_placeholder)
                             },
                             style = MaterialTheme.typography.bodyLarge,
                             color = TextSubtle,
@@ -429,7 +435,11 @@ private fun Composer(
                 }
                 Spacer(Modifier.width(if (isTouchPlatform) Spacing.xs else Spacing.sm))
                 CompactTextAction(
-                    label = if (state.draftImages.isEmpty()) "image" else "image ${state.draftImages.size}",
+                    label = if (state.draftImages.isEmpty()) {
+                        stringResource(Res.string.chat_image)
+                    } else {
+                        stringResource(Res.string.chat_image_count, state.draftImages.size)
+                    },
                     onClick = pickImages,
                     color = TextMuted,
                     style = MaterialTheme.typography.labelMedium,
@@ -439,10 +449,10 @@ private fun Composer(
                 )
                 Spacer(Modifier.width(Spacing.xxs))
                 if (streaming) {
-                    PillButton(label = "stop", onClick = controller::stop)
+                    PillButton(label = stringResource(Res.string.chat_stop), onClick = controller::stop)
                 } else {
                     PillButton(
-                        label = "send",
+                        label = stringResource(Res.string.chat_send),
                         onClick = { submit() },
                         primary = true,
                         enabled = value.isNotBlank() || state.draftImages.isNotEmpty(),
@@ -463,20 +473,18 @@ private fun EmptyState(
     modifier: Modifier = Modifier,
     onConnectRemote: (() -> Unit)? = null,
 ) {
-    val suggestions = remember(toolsAvailable) {
-        if (toolsAvailable) {
-            listOf(
-                "Inspect the project layout and summarize how the pieces fit together",
-                "Search the codebase for TODOs or error-handling gaps",
-                "Explain the main entry point and suggest one concrete cleanup",
-            )
-        } else {
-            listOf(
-                "Write a Kotlin function that parses ISO-8601 dates without extra libraries",
-                "Build a Compose screen with a searchable list and empty state",
-                "Explain coroutine scopes with a leak example and the fix",
-            )
-        }
+    val suggestions = if (toolsAvailable) {
+        listOf(
+            stringResource(Res.string.chat_idea_tools_1),
+            stringResource(Res.string.chat_idea_tools_2),
+            stringResource(Res.string.chat_idea_tools_3),
+        )
+    } else {
+        listOf(
+            stringResource(Res.string.chat_idea_chat_1),
+            stringResource(Res.string.chat_idea_chat_2),
+            stringResource(Res.string.chat_idea_chat_3),
+        )
     }
 
     Column(
@@ -492,16 +500,16 @@ private fun EmptyState(
         LogoMark(38)
         Spacer(Modifier.height(Spacing.lg))
         Text(
-            text = "Drive Code",
+            text = stringResource(Res.string.app_name),
             style = MaterialTheme.typography.headlineMedium,
             color = TextPrimary,
         )
         Spacer(Modifier.height(Spacing.xs))
         Text(
             text = if (onConnectRemote != null) {
-                "Connect to your computer and it writes the code, runs the commands and asks you to approve edits from here."
+                stringResource(Res.string.chat_empty_tools)
             } else {
-                "Compact coding workspace for Windows and Android. Chat, write code, and inspect or edit local projects on desktop."
+                stringResource(Res.string.chat_empty_chat)
             },
             style = MaterialTheme.typography.bodyMedium,
             color = TextMuted,
@@ -521,7 +529,7 @@ private fun EmptyState(
                 contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.sm),
             ) {
                 Text(
-                    text = "Control your PC →",
+                    text = stringResource(Res.string.chat_control_pc),
                     style = MaterialTheme.typography.labelLarge,
                     color = Accent,
                     maxLines = 1,
@@ -544,7 +552,7 @@ private fun EmptyState(
                         contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.sm),
                     ) {
                         Text(
-                            text = "Configure provider & model →",
+                            text = stringResource(Res.string.chat_configure),
                             style = MaterialTheme.typography.labelLarge,
                             color = Accent,
                             maxLines = 1,
@@ -563,7 +571,7 @@ private fun EmptyState(
                         contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.sm),
                     ) {
                         Text(
-                            text = "Pick project folder",
+                            text = stringResource(Res.string.chat_pick_folder),
                             style = MaterialTheme.typography.labelLarge,
                             color = TextSecondary,
                             maxLines = 1,
@@ -641,7 +649,11 @@ private fun MessageRow(
                     }
                     message.images.forEach { image ->
                         Text(
-                            text = "${image.name} · ${formatBytes(image.byteCount)}",
+                            text = stringResource(
+                                Res.string.chat_image_chip,
+                                image.name,
+                                formatBytes(image.byteCount),
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = TextMuted,
                             modifier = Modifier.padding(top = Spacing.xs),
@@ -651,7 +663,7 @@ private fun MessageRow(
             }
             if (canEdit) {
                 CompactTextAction(
-                    label = "edit",
+                    label = stringResource(Res.string.chat_edit),
                     onClick = { onEdit(message) },
                     color = TextSubtle,
                     style = MaterialTheme.typography.labelSmall,
@@ -667,7 +679,7 @@ private fun MessageRow(
             if (message.content.isBlank() && message.toolCalls.isEmpty()) {
                 if (streaming) {
                     Text(
-                        text = "thinking...",
+                        text = stringResource(Res.string.chat_thinking),
                         style = MaterialTheme.typography.labelMedium,
                         color = TextMuted,
                     )
@@ -705,7 +717,11 @@ private fun MessageRow(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             CompactTextAction(
-                                label = if (copied) "copied" else "copy",
+                                label = if (copied) {
+                                    stringResource(Res.string.chat_copied)
+                                } else {
+                                    stringResource(Res.string.chat_copy)
+                                },
                                 onClick = {
                                     clipboard.setText(AnnotatedString(message.content))
                                     copied = true
@@ -719,7 +735,7 @@ private fun MessageRow(
                             )
                             if (canRegenerate) {
                                 CompactTextAction(
-                                    label = "regenerate",
+                                    label = stringResource(Res.string.chat_regenerate),
                                     onClick = onRegenerate,
                                     color = TextSubtle,
                                     style = MaterialTheme.typography.labelSmall,
@@ -746,7 +762,7 @@ private fun ToolCard(message: ChatMessage) {
     var expanded by remember(message.id) { mutableStateOf(false) }
     var copied by remember(message.id) { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
-    val name = message.toolName ?: "tool"
+    val name = message.toolName ?: stringResource(Res.string.chat_tool)
     val headerLabel = message.toolSummary.ifBlank { name }
     val indicator = if (message.isError) Danger else Accent
     val summary = message.content.lineSequence().firstOrNull().orEmpty().take(120)
@@ -785,7 +801,11 @@ private fun ToolCard(message: ChatMessage) {
                 Spacer(Modifier.width(Spacing.md))
                 if (expanded) {
                     CompactTextAction(
-                        label = if (copied) "copied" else "copy",
+                        label = if (copied) {
+                            stringResource(Res.string.chat_copied)
+                        } else {
+                            stringResource(Res.string.chat_copy)
+                        },
                         onClick = {
                             clipboard.setText(AnnotatedString(message.content))
                             copied = true
@@ -799,7 +819,11 @@ private fun ToolCard(message: ChatMessage) {
                     Spacer(Modifier.width(Spacing.sm))
                 }
                 Text(
-                    text = if (expanded) "hide" else "show",
+                    text = if (expanded) {
+                        stringResource(Res.string.chat_hide)
+                    } else {
+                        stringResource(Res.string.chat_show)
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = TextMuted,
                 )
@@ -862,13 +886,16 @@ private fun ApprovalCard(approval: PendingApproval, controller: ChatController) 
                             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            PillButton(label = "deny", onClick = { controller.resolveApproval(false) })
                             PillButton(
-                                label = "approve turn",
+                                label = stringResource(Res.string.chat_deny),
+                                onClick = { controller.resolveApproval(false) },
+                            )
+                            PillButton(
+                                label = stringResource(Res.string.chat_approve_turn),
                                 onClick = { controller.resolveApproval(approved = true, approveTurn = true) },
                             )
                             PillButton(
-                                label = "approve",
+                                label = stringResource(Res.string.chat_approve),
                                 onClick = { controller.resolveApproval(approved = true, approveTurn = false) },
                                 primary = true,
                             )
@@ -892,15 +919,18 @@ private fun ApprovalCard(approval: PendingApproval, controller: ChatController) 
                             )
                         }
                         Spacer(Modifier.width(Spacing.md))
-                        PillButton(label = "deny", onClick = { controller.resolveApproval(false) })
+                        PillButton(
+                            label = stringResource(Res.string.chat_deny),
+                            onClick = { controller.resolveApproval(false) },
+                        )
                         Spacer(Modifier.width(Spacing.sm))
                         PillButton(
-                            label = "approve turn",
+                            label = stringResource(Res.string.chat_approve_turn),
                             onClick = { controller.resolveApproval(approved = true, approveTurn = true) },
                         )
                         Spacer(Modifier.width(Spacing.sm))
                         PillButton(
-                            label = "approve",
+                            label = stringResource(Res.string.chat_approve),
                             onClick = { controller.resolveApproval(approved = true, approveTurn = false) },
                             primary = true,
                         )
@@ -982,7 +1012,7 @@ private fun ErrorBanner(
                     ) {
                         if (showSettings) {
                             CompactTextAction(
-                                label = "settings",
+                                label = stringResource(Res.string.app_settings),
                                 onClick = onOpenSettings,
                                 color = Accent,
                                 style = MaterialTheme.typography.labelMedium,
@@ -993,7 +1023,7 @@ private fun ErrorBanner(
                         }
                         if (showRetry) {
                             CompactTextAction(
-                                label = "retry",
+                                label = stringResource(Res.string.chat_retry),
                                 onClick = onRetry,
                                 color = Accent,
                                 style = MaterialTheme.typography.labelMedium,
@@ -1003,7 +1033,7 @@ private fun ErrorBanner(
                             )
                         }
                         CompactTextAction(
-                            label = "dismiss",
+                            label = stringResource(Res.string.chat_dismiss),
                             onClick = onDismiss,
                             color = Danger,
                             style = MaterialTheme.typography.labelMedium,
@@ -1027,7 +1057,7 @@ private fun ErrorBanner(
                     Spacer(Modifier.width(Spacing.md))
                     if (showSettings) {
                         CompactTextAction(
-                            label = "settings",
+                            label = stringResource(Res.string.app_settings),
                             onClick = onOpenSettings,
                             color = Accent,
                             style = MaterialTheme.typography.labelMedium,
@@ -1038,7 +1068,7 @@ private fun ErrorBanner(
                     }
                     if (showRetry) {
                         CompactTextAction(
-                            label = "retry",
+                            label = stringResource(Res.string.chat_retry),
                             onClick = onRetry,
                             color = Accent,
                             style = MaterialTheme.typography.labelMedium,
@@ -1048,7 +1078,7 @@ private fun ErrorBanner(
                         )
                     }
                     CompactTextAction(
-                        label = "dismiss",
+                        label = stringResource(Res.string.chat_dismiss),
                         onClick = onDismiss,
                         color = Danger,
                         style = MaterialTheme.typography.labelMedium,

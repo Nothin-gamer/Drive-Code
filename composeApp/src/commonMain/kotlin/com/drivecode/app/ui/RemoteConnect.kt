@@ -49,6 +49,8 @@ import com.drivecode.app.remote.RemoteChat
 import com.drivecode.app.remote.RemoteConnection
 import com.drivecode.app.remote.RemoteSnapshot
 import com.drivecode.app.remote.RemoteUiState
+import com.drivecode.app.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 /** Address + pair code entry for the link between the phone and the computer. */
 @Composable
@@ -83,18 +85,18 @@ fun RemoteConnectPanel(
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = "Control a computer",
+                        text = stringResource(Res.string.connect_title),
                         style = MaterialTheme.typography.titleLarge,
                         color = TextPrimary,
                     )
                     Text(
-                        text = "Your PC runs the code, this phone runs the chat.",
+                        text = stringResource(Res.string.connect_subtitle),
                         style = MaterialTheme.typography.bodySmall,
                         color = TextMuted,
                     )
                 }
                 CompactTextAction(
-                    label = "close",
+                    label = stringResource(Res.string.settings_close),
                     onClick = onDismiss,
                     color = TextMuted,
                     style = MaterialTheme.typography.labelMedium,
@@ -117,15 +119,14 @@ fun RemoteConnectPanel(
                     ),
             ) {
                 Text(
-                    text = "On the computer open Drive Code, go to Settings, Phone control, and turn it on. " +
-                        "It shows an address and a six digit code. Both devices must be on the same network.",
+                    text = stringResource(Res.string.connect_steps),
                     style = MaterialTheme.typography.bodySmall,
                     color = TextMuted,
                 )
 
                 Spacer(Modifier.height(Spacing.lg))
                 RemoteField(
-                    label = "computer address",
+                    label = stringResource(Res.string.connect_address),
                     value = address,
                     hint = "192.168.1.20:8790",
                     onChange = { address = it },
@@ -133,7 +134,7 @@ fun RemoteConnectPanel(
                 )
                 Spacer(Modifier.height(Spacing.md))
                 RemoteField(
-                    label = "pair code",
+                    label = stringResource(Res.string.settings_pair_code),
                     value = code,
                     hint = "123456",
                     onChange = { code = it },
@@ -158,10 +159,16 @@ fun RemoteConnectPanel(
                     Spacer(Modifier.width(Spacing.sm))
                     Text(
                         text = when {
-                            connected -> "connected to ${remote.snapshot?.host ?: remote.host}"
-                            remote.connection == RemoteConnection.CONNECTING -> "connecting to ${remote.host}..."
+                            connected -> stringResource(
+                                Res.string.connect_connected,
+                                remote.snapshot?.host ?: remote.host,
+                            )
+
+                            remote.connection == RemoteConnection.CONNECTING ->
+                                stringResource(Res.string.connect_connecting, remote.host)
+
                             remote.error != null -> remote.error ?: ""
-                            else -> "not connected"
+                            else -> stringResource(Res.string.connect_not_connected)
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = when {
@@ -183,7 +190,9 @@ fun RemoteConnectPanel(
                     ) {
                         Column(Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)) {
                             Text(
-                                text = snapshot.workspace.ifBlank { "No project folder picked on the computer" },
+                                text = snapshot.workspace.ifBlank {
+                                    stringResource(Res.string.connect_no_folder)
+                                },
                                 style = CodeTypography.codeSmall,
                                 color = if (snapshot.workspace.isBlank()) TextSubtle else TextSecondary,
                                 maxLines = 2,
@@ -191,7 +200,9 @@ fun RemoteConnectPanel(
                             )
                             Spacer(Modifier.height(Spacing.xxs))
                             Text(
-                                text = "${snapshot.provider} / ${snapshot.model.ifBlank { "no model" }}",
+                                text = "${snapshot.provider} / " + snapshot.model.ifBlank {
+                                    stringResource(Res.string.app_no_model)
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextMuted,
                             )
@@ -213,10 +224,14 @@ fun RemoteConnectPanel(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (connected || remote.connection == RemoteConnection.CONNECTING) {
-                    PillButton(label = "disconnect", onClick = onDisconnect)
+                    PillButton(label = stringResource(Res.string.connect_disconnect), onClick = onDisconnect)
                 } else {
                     PillButton(
-                        label = if (remote.connection == RemoteConnection.FAILED) "retry" else "connect",
+                        label = if (remote.connection == RemoteConnection.FAILED) {
+                            stringResource(Res.string.chat_retry)
+                        } else {
+                            stringResource(Res.string.connect_connect)
+                        },
                         onClick = { onConnect(address, code) },
                         primary = true,
                         enabled = address.isNotBlank() && code.isNotBlank(),
@@ -249,14 +264,19 @@ fun RemoteChatsPanel(
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = "Chats on ${snapshot.host.ifBlank { "the computer" }}",
+                        text = stringResource(
+                            Res.string.connect_chats_on,
+                            snapshot.host.ifBlank { stringResource(Res.string.connect_the_computer) },
+                        ),
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = snapshot.workspace.ifBlank { "no project folder" },
+                        text = snapshot.workspace.ifBlank {
+                            stringResource(Res.string.connect_no_folder_short)
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = TextMuted,
                         maxLines = 1,
@@ -264,7 +284,7 @@ fun RemoteChatsPanel(
                     )
                 }
                 CompactTextAction(
-                    label = "close",
+                    label = stringResource(Res.string.settings_close),
                     onClick = onDismiss,
                     color = TextMuted,
                     style = MaterialTheme.typography.labelMedium,
@@ -278,7 +298,7 @@ fun RemoteChatsPanel(
 
             Box(Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)) {
                 PillButton(
-                    label = "+  New chat",
+                    label = stringResource(Res.string.app_new_chat),
                     onClick = {
                         onNewChat()
                         onDismiss()
@@ -290,7 +310,7 @@ fun RemoteChatsPanel(
 
             if (snapshot.chats.isEmpty()) {
                 Text(
-                    text = "No chats on the computer yet.",
+                    text = stringResource(Res.string.connect_no_chats),
                     style = MaterialTheme.typography.bodySmall,
                     color = TextMuted,
                     modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
@@ -344,7 +364,7 @@ private fun RemoteChatRow(chat: RemoteChat, active: Boolean, onClick: () -> Unit
                 Spacer(Modifier.width(Spacing.sm))
             }
             Text(
-                text = chat.title.ifBlank { "New chat" },
+                text = chat.title.ifBlank { stringResource(Res.string.app_new_chat_title) },
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (active) TextPrimary else TextSecondary,
                 maxLines = 1,

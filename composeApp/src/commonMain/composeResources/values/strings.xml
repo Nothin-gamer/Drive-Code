@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shared chrome and chat-surface copy -->
+    <string name="app_name">Drive Code</string>
+    <string name="app_settings">settings</string>
+    <string name="app_chats">chats</string>
+    <string name="app_chats_heading">chats</string>
+    <string name="app_new">+ new</string>
+    <string name="app_new_chat">+  New chat</string>
+    <string name="app_new_chat_title">New chat</string>
+    <string name="app_pc">pc</string>
+    <string name="app_no_folder">no folder</string>
+    <string name="app_no_model">no model</string>
+    <string name="app_search_chats">Search chats...</string>
+    <string name="app_no_chats">No chats yet.</string>
+    <string name="app_no_matching_chats">No matching chats.</string>
+    <string name="app_tools_on">tools on</string>
+    <string name="app_chat_only">chat only</string>
+    <string name="app_stored_locally">stored locally on device</string>
+    <string name="app_messages_count">%1$d messages</string>
+
+    <!-- Chat surface -->
+    <string name="chat_jump_latest">↓ latest</string>
+    <string name="chat_footer_agent">enter send · shift+enter newline · edits, writes and commands require approval</string>
+    <string name="chat_footer_plain">enter send · shift+enter newline</string>
+    <string name="chat_editing">editing an earlier prompt</string>
+    <string name="chat_edit">edit</string>
+    <string name="chat_cancel">cancel</string>
+    <string name="chat_image">image</string>
+    <string name="chat_image_count">image %1$d</string>
+    <string name="chat_image_chip">%1$s · %2$s</string>
+    <string name="chat_placeholder_tools">Ask to explore, fix, or build in your project</string>
+    <string name="chat_placeholder">Ask for a feature, a fix, or paste an error</string>
+    <string name="chat_stop">stop</string>
+    <string name="chat_send">send</string>
+    <string name="chat_thinking">thinking...</string>
+    <string name="chat_working">working on the computer...</string>
+    <string name="chat_copy">copy</string>
+    <string name="chat_copied">copied</string>
+    <string name="chat_regenerate">regenerate</string>
+    <string name="chat_retry">retry</string>
+    <string name="chat_hide">hide</string>
+    <string name="chat_show">show</string>
+    <string name="chat_dismiss">dismiss</string>
+    <string name="chat_deny">deny</string>
+    <string name="chat_approve">approve</string>
+    <string name="chat_approve_turn">approve turn</string>
+    <string name="chat_tool">tool</string>
+    <string name="chat_tool_result">tool result</string>
+    <string name="chat_control_pc">Control your PC →</string>
+    <string name="chat_configure">Configure provider &amp; model →</string>
+    <string name="chat_pick_folder">Pick project folder</string>
+    <string name="chat_empty_tools">Connect to your computer and it writes the code, runs the commands and asks you to approve edits from here.</string>
+    <string name="chat_empty_chat">Compact coding workspace for Windows and Android. Chat, write code, and inspect or edit local projects on desktop.</string>
+    <string name="chat_idea_tools_1">Inspect the project layout and summarize how the pieces fit together</string>
+    <string name="chat_idea_tools_2">Search the codebase for TODOs or error-handling gaps</string>
+    <string name="chat_idea_tools_3">Explain the main entry point and suggest one concrete cleanup</string>
+    <string name="chat_idea_chat_1">Write a Kotlin function that parses ISO-8601 dates without extra libraries</string>
+    <string name="chat_idea_chat_2">Build a Compose screen with a searchable list and empty state</string>
+    <string name="chat_idea_chat_3">Explain coroutine scopes with a leak example and the fix</string>
+
+    <!-- Remote (phone) surface -->
+    <string name="remote_footer_ready">running on %1$s · edits and commands need your approval</string>
+    <string name="remote_footer_setup">open Settings on the computer and add a provider key</string>
+    <string name="remote_placeholder">Ask this computer to build, fix or explain something</string>
+    <string name="remote_empty_title">Controlling %1$s</string>
+    <string name="remote_your_computer">your computer</string>
+    <string name="remote_empty_workspace">No project folder selected on the computer</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_subtitle">Keys, chats and tool output stay on this device.</string>
+    <string name="settings_close">close</string>
+    <string name="settings_provider">provider</string>
+    <string name="settings_api_key">api key</string>
+    <string name="settings_show">show</string>
+    <string name="settings_hide">hide</string>
+    <string name="settings_base_url">base url</string>
+    <string name="settings_default">default</string>
+    <string name="settings_model">model</string>
+    <string name="settings_test_connection">test connection</string>
+    <string name="settings_testing">testing</string>
+    <string name="settings_test_ok">Connected, %1$d models available.</string>
+    <string name="settings_test_ok_model">Connected, %1$d models.</string>
+    <string name="settings_test_missing_model">Connected, %1$d models. '%2$s' is not in the list.</string>
+    <string name="settings_test_no_models">The endpoint answered but listed no models. Send a message to check the model name.</string>
+    <string name="settings_context_window">context window</string>
+    <string name="settings_auto">auto · %1$s</string>
+    <string name="settings_context_help">Auto uses %1$s tokens for this model. Older tool output is shortened first, then the oldest turns are left out of the request.</string>
+    <string name="settings_system_prompt">system prompt</string>
+    <string name="settings_reset">reset</string>
+    <string name="settings_system_hint">How the assistant should behave</string>
+    <string name="settings_agent_tools">Agent tools</string>
+    <string name="settings_agent_desc">List, search, read, edit files and run commands in a project folder.</string>
+    <string name="settings_agent_desc_phone">File and shell tools run in the desktop build. Android stays chat-only.</string>
+    <string name="settings_no_folder">No folder selected</string>
+    <string name="settings_clear">clear</string>
+    <string name="settings_choose_folder">choose folder</string>
+    <string name="settings_recent_folders">recent folders</string>
+    <string name="settings_max_steps">Max tool steps per turn</string>
+    <string name="settings_max_steps_help">Stops long tool loops automatically (1–30).</string>
+    <string name="settings_tools_help">Edits, writes and commands always ask for approval. Reads and searches stay inside the folder.</string>
+    <string name="settings_phone_control">Phone control</string>
+    <string name="settings_phone_control_help">Your phone sends prompts and approves edits over the local network.</string>
+    <string name="settings_pair_code">pair code</string>
+    <string name="settings_new_code">new code</string>
+    <string name="settings_port">port</string>
+    <string name="settings_phone_addresses">phone connects to</string>
+    <string name="settings_phone_clients">%1$d phone connected on port %2$d.</string>
+    <string name="settings_phone_waiting">Waiting for a phone on port %1$d.</string>
+    <string name="settings_phone_saved">Saved settings start the server. Save to apply changes.</string>
+    <string name="settings_cancel">cancel</string>
+    <string name="settings_save">save</string>
+
+    <!-- Context panel -->
+    <string name="context_title">Context</string>
+    <string name="context_compacts_at">Compacts at </string>
+    <string name="context_compact">Compact</string>
+    <string name="context_archived_one">%1$d message archived · still in this chat</string>
+    <string name="context_archived_many">%1$d messages archived · still in this chat</string>
+    <string name="context_restore">Restore</string>
+    <string name="context_thread_usage">Thread usage</string>
+    <string name="context_input">Input</string>
+    <string name="context_cached">Cached input (included)</string>
+    <string name="context_output">Output</string>
+    <string name="context_reasoning">Reasoning output (included)</string>
+    <string name="context_usage_note">Cumulative provider-reported usage in the current thread transcript.</string>
+    <string name="context_compactions">Compactions</string>
+    <string name="context_latest">Latest</string>
+    <string name="context_nothing_compacted">nothing compacted yet</string>
+
+    <!-- Phone connection -->
+    <string name="connect_title">Control a computer</string>
+    <string name="connect_subtitle">Your PC runs the code, this phone runs the chat.</string>
+    <string name="connect_steps">On the computer open Drive Code, go to Settings, Phone control, and turn it on. It shows an address and a six digit code. Both devices must be on the same network.</string>
+    <string name="connect_address">computer address</string>
+    <string name="connect_connected">connected to %1$s</string>
+    <string name="connect_connecting">connecting to %1$s...</string>
+    <string name="connect_not_connected">not connected</string>
+    <string name="connect_no_folder">No project folder picked on the computer</string>
+    <string name="connect_disconnect">disconnect</string>
+    <string name="connect_connect">connect</string>
+    <string name="connect_chats_on">Chats on %1$s</string>
+    <string name="connect_the_computer">the computer</string>
+    <string name="connect_no_folder_short">no project folder</string>
+    <string name="connect_no_chats">No chats on the computer yet.</string>
+</resources>

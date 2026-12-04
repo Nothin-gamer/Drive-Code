@@ -35,6 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,12 +61,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.drivecode.app.model.ImageAttachment
 import com.drivecode.app.model.MAX_IMAGES_PER_MESSAGE
+import com.drivecode.app.resources.*
 import com.drivecode.app.platform.isTouchPlatform
 import com.drivecode.app.platform.readClipboardImage
 import com.drivecode.app.platform.rememberImagePicker
 import com.drivecode.app.remote.RemoteApproval
 import com.drivecode.app.remote.RemoteMessage
 import com.drivecode.app.util.formatBytes
+import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.launch
 import com.drivecode.app.remote.RemoteSnapshot
 import kotlinx.coroutines.delay
@@ -86,18 +89,38 @@ fun RemotePane(
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf<RemoteMessage?>(null) }
     val last = snapshot.messages.lastOrNull()
+    val lastIndex = snapshot.messages.lastIndex
     val lastAssistantId = remember(snapshot.messages) {
         snapshot.messages.lastOrNull { it.role == "assistant" && it.text.isNotBlank() }?.id
+    }
+
+    // Follow new tokens only while the reader is already at the end of the chat.
+    val isNearBottom by remember {
+        derivedStateOf {
+            val total = listState.layoutInfo.totalItemsCount
+            if (total == 0) true
+            else {
+                val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                lastVisible >= total - 2
+            }
+        }
     }
 
     LaunchedEffect(snapshot.chatId) {
         editing = null
     }
 
-    LaunchedEffect(snapshot.chatId, snapshot.messages.size, last?.text?.length) {
-        if (snapshot.messages.isNotEmpty()) listState.scrollToItem(snapshot.messages.lastIndex)
+    LaunchedEffect(snapshot.chatId, snapshot.messages.size) {
+        if (lastIndex >= 0 && (isNearBottom || snapshot.messages.lastOrNull()?.role == "user")) {
+            listState.scrollToItem(lastIndex)
+        }
+    }
+
+    LaunchedEffect(last?.text?.length) {
+        if (lastIndex >= 0 && isNearBottom) listState.scrollToItem(lastIndex)
     }
 
     Column(modifier) {
@@ -122,6 +145,33 @@ fun RemotePane(
                             canEdit = !snapshot.streaming,
                             onRegenerate = onRegenerate,
                             onEdit = { target -> editing = target },
+                        )
+                    }
+                }
+
+                if (!isNearBottom) {
+                    CompactTouchSurface(
+                        onClick = {
+                            scope.launch {
+                                if (lastIndex >= 0) listState.animateScrollToItem(lastIndex)
+                            }
+                        },
+                        shape = RoundedCornerShape(Radius.pill),
+                        color = SurfaceRaised,
+                        border = BorderStroke(Stroke.hairline, Outline),
+                        minTouchWidth = TouchTokens.buttonMinSize,
+                        minTouchHeight = TouchTokens.buttonMinSize,
+                        contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.xs),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = if (isTouchPlatform) Spacing.xs else Spacing.md),
+                    ) {
+                        Text(
+                            text = stringResource(Res.string.chat_jump_latest),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextSecondary,
+                            maxLines = 1,
+                            softWrap = false,
                         )
                     }
                 }
@@ -156,7 +206,7 @@ fun RemotePane(
                             )
                             Spacer(Modifier.width(Spacing.sm))
                             CompactTextAction(
-                                label = "dismiss",
+                                label = stringResource(Res.string.chat_dismiss),
                                 onClick = onDismissError,
                                 color = Danger.copy(alpha = 0.8f),
                                 style = MaterialTheme.typography.labelSmall,
@@ -202,9 +252,9 @@ fun RemotePane(
 
                 Text(
                     text = if (snapshot.ready) {
-                        "running on ${snapshot.host} · edits and commands need your approval"
+                        stringResource(Res.string.remote_footer_ready, snapshot.host)
                     } else {
-                        "open Settings on the computer and add a provider key"
+                        stringResource(Res.string.remote_footer_setup)
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = TextSubtle,
@@ -267,13 +317,13 @@ private fun RemoteComposer(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "editing an earlier prompt",
+                        text = stringResource(Res.string.chat_editing),
                         style = MaterialTheme.typography.labelSmall,
                         color = Accent,
                         modifier = Modifier.weight(1f),
                     )
                     CompactTextAction(
-                        label = "cancel",
+                        label = stringResource(Res.string.chat_cancel),
                         onClick = onCancelEdit,
                         color = TextMuted,
                         style = MaterialTheme.typography.labelSmall,
@@ -301,7 +351,11 @@ private fun RemoteComposer(
                                 .padding(start = Spacing.sm, end = Spacing.xxs),
                         ) {
                             Text(
-                                text = "${image.name} · ${formatBytes(image.byteCount)}",
+                                text = stringResource(
+                                    Res.string.chat_image_chip,
+                                    image.name,
+                                    formatBytes(image.byteCount),
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextSecondary,
                                 maxLines = 1,
@@ -337,7 +391,7 @@ private fun RemoteComposer(
                 ) {
                     if (value.isEmpty()) {
                         Text(
-                            text = "Ask this computer to build, fix or explain something",
+                            text = stringResource(Res.string.remote_placeholder),
                             style = MaterialTheme.typography.bodyLarge,
                             color = TextSubtle,
                         )
@@ -375,7 +429,11 @@ private fun RemoteComposer(
                 }
                 Spacer(Modifier.width(if (isTouchPlatform) Spacing.xs else Spacing.sm))
                 CompactTextAction(
-                    label = if (images.isEmpty()) "image" else "image ${images.size}",
+                    label = if (images.isEmpty()) {
+                        stringResource(Res.string.chat_image)
+                    } else {
+                        stringResource(Res.string.chat_image_count, images.size)
+                    },
                     onClick = pickImages,
                     color = TextMuted,
                     style = MaterialTheme.typography.labelMedium,
@@ -385,10 +443,10 @@ private fun RemoteComposer(
                 )
                 Spacer(Modifier.width(Spacing.xxs))
                 if (snapshot.streaming) {
-                    PillButton(label = "stop", onClick = onStop)
+                    PillButton(label = stringResource(Res.string.chat_stop), onClick = onStop)
                 } else {
                     PillButton(
-                        label = "send",
+                        label = stringResource(Res.string.chat_send),
                         onClick = { submit() },
                         primary = true,
                         enabled = value.isNotBlank() || images.isNotEmpty(),
@@ -408,17 +466,20 @@ private fun RemoteEmptyState(snapshot: RemoteSnapshot) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        val host = snapshot.host.ifBlank { stringResource(Res.string.remote_your_computer) }
+        val workspace = snapshot.workspace.ifBlank { stringResource(Res.string.remote_empty_workspace) }
+        val model = snapshot.model.ifBlank { stringResource(Res.string.app_no_model) }
         LogoMark(34)
         Spacer(Modifier.height(Spacing.lg))
         Text(
-            text = "Controlling ${snapshot.host.ifBlank { "your computer" }}",
+            text = stringResource(Res.string.remote_empty_title, host),
             style = MaterialTheme.typography.headlineSmall,
             color = TextPrimary,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(Spacing.xs))
         Text(
-            text = snapshot.workspace.ifBlank { "No project folder selected on the computer" },
+            text = workspace,
             style = CodeTypography.codeSmall,
             color = TextMuted,
             textAlign = TextAlign.Center,
@@ -426,7 +487,7 @@ private fun RemoteEmptyState(snapshot: RemoteSnapshot) {
         )
         Spacer(Modifier.height(Spacing.md))
         Text(
-            text = "${snapshot.provider} / ${snapshot.model.ifBlank { "no model" }}",
+            text = "${snapshot.provider} / $model",
             style = MaterialTheme.typography.labelMedium,
             color = TextSubtle,
         )
@@ -472,7 +533,7 @@ private fun RemoteMessageRow(
             }
             if (canEdit) {
                 CompactTextAction(
-                    label = "edit",
+                    label = stringResource(Res.string.chat_edit),
                     onClick = { onEdit(message) },
                     color = TextSubtle,
                     style = MaterialTheme.typography.labelSmall,
@@ -490,7 +551,7 @@ private fun RemoteMessageRow(
             if (message.text.isBlank() && message.tools.isEmpty()) {
                 if (streaming) {
                     Text(
-                        text = "working on the computer...",
+                        text = stringResource(Res.string.chat_working),
                         style = MaterialTheme.typography.labelMedium,
                         color = TextMuted,
                     )
@@ -548,7 +609,11 @@ private fun RemoteMessageRow(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             CompactTextAction(
-                                label = if (copied) "copied" else "copy",
+                                label = if (copied) {
+                                    stringResource(Res.string.chat_copied)
+                                } else {
+                                    stringResource(Res.string.chat_copy)
+                                },
                                 onClick = {
                                     clipboard.setText(AnnotatedString(message.text))
                                     copied = true
@@ -562,7 +627,7 @@ private fun RemoteMessageRow(
                             )
                             if (canRegenerate) {
                                 CompactTextAction(
-                                    label = "retry",
+                                    label = stringResource(Res.string.chat_retry),
                                     onClick = onRegenerate,
                                     color = TextSubtle,
                                     style = MaterialTheme.typography.labelSmall,
@@ -584,7 +649,8 @@ private fun RemoteMessageRow(
 private fun RemoteToolCard(message: RemoteMessage) {
     var expanded by remember(message.id) { mutableStateOf(false) }
     val indicator = if (message.isError) Danger else Accent
-    val header = message.summary.ifBlank { "tool result" }
+    val fallback = stringResource(Res.string.chat_tool_result)
+    val header = message.summary.ifBlank { fallback }
     val summary = message.text.lineSequence().firstOrNull().orEmpty().take(120)
 
     Surface(
@@ -613,7 +679,11 @@ private fun RemoteToolCard(message: RemoteMessage) {
                 )
                 Spacer(Modifier.width(Spacing.md))
                 Text(
-                    text = if (expanded) "hide" else "show",
+                    text = if (expanded) {
+                        stringResource(Res.string.chat_hide)
+                    } else {
+                        stringResource(Res.string.chat_show)
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = TextMuted,
                 )
@@ -672,9 +742,19 @@ private fun RemoteApprovalCard(
                         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        PillButton(label = "deny", onClick = { onApprove(false, false) })
-                        PillButton(label = "approve turn", onClick = { onApprove(true, true) })
-                        PillButton(label = "approve", onClick = { onApprove(true, false) }, primary = true)
+                        PillButton(
+                            label = stringResource(Res.string.chat_deny),
+                            onClick = { onApprove(false, false) },
+                        )
+                        PillButton(
+                            label = stringResource(Res.string.chat_approve_turn),
+                            onClick = { onApprove(true, true) },
+                        )
+                        PillButton(
+                            label = stringResource(Res.string.chat_approve),
+                            onClick = { onApprove(true, false) },
+                            primary = true,
+                        )
                     }
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -694,11 +774,21 @@ private fun RemoteApprovalCard(
                             )
                         }
                         Spacer(Modifier.width(Spacing.md))
-                        PillButton(label = "deny", onClick = { onApprove(false, false) })
+                        PillButton(
+                            label = stringResource(Res.string.chat_deny),
+                            onClick = { onApprove(false, false) },
+                        )
                         Spacer(Modifier.width(Spacing.sm))
-                        PillButton(label = "approve turn", onClick = { onApprove(true, true) })
+                        PillButton(
+                            label = stringResource(Res.string.chat_approve_turn),
+                            onClick = { onApprove(true, true) },
+                        )
                         Spacer(Modifier.width(Spacing.sm))
-                        PillButton(label = "approve", onClick = { onApprove(true, false) }, primary = true)
+                        PillButton(
+                            label = stringResource(Res.string.chat_approve),
+                            onClick = { onApprove(true, false) },
+                            primary = true,
+                        )
                     }
                 }
 

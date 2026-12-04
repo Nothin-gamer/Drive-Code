@@ -30,6 +30,8 @@ import androidx.compose.ui.unit.dp
 import com.drivecode.app.chat.ContextInfo
 import com.drivecode.app.chat.formatUsage
 import com.drivecode.app.chat.formatWindow
+import com.drivecode.app.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 /**
  * Details behind the context meter: window use, the point where the thread is
@@ -59,7 +61,7 @@ fun ContextPanel(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "Context",
+                    text = stringResource(Res.string.context_title),
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = TextPrimary,
                 )
@@ -93,10 +95,11 @@ fun ContextPanel(
 
             Spacer(Modifier.height(Spacing.md))
             Row(verticalAlignment = Alignment.CenterVertically) {
+                val compactsAt = stringResource(Res.string.context_compacts_at)
                 Text(
                     text = buildAnnotatedString {
                         pushStyle(SpanStyle(color = TextMuted))
-                        append("Compacts at ")
+                        append(compactsAt)
                         pop()
                         pushStyle(SpanStyle(color = TextSecondary))
                         append(formatWindow(info.compactAt))
@@ -106,7 +109,7 @@ fun ContextPanel(
                 )
                 Spacer(Modifier.weight(1f))
                 CompactTextAction(
-                    label = "Compact",
+                    label = stringResource(Res.string.context_compact),
                     onClick = onCompact,
                     enabled = canCompact,
                     color = if (canCompact) TextSecondary else TextSubtle,
@@ -121,15 +124,17 @@ fun ContextPanel(
                 Spacer(Modifier.height(Spacing.xs))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "${info.archived} message" +
-                            (if (info.archived == 1) "" else "s") +
-                            " archived · still in this chat",
+                        text = if (info.archived == 1) {
+                            stringResource(Res.string.context_archived_one, info.archived)
+                        } else {
+                            stringResource(Res.string.context_archived_many, info.archived)
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary,
                         modifier = Modifier.weight(1f),
                     )
                     CompactTextAction(
-                        label = "Restore",
+                        label = stringResource(Res.string.context_restore),
                         onClick = onRestore,
                         enabled = canCompact,
                         color = if (canCompact) Accent else TextSubtle,
@@ -146,18 +151,18 @@ fun ContextPanel(
             Spacer(Modifier.height(Spacing.lg))
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(text = "Thread usage", style = sectionTitle, color = TextPrimary)
+                Text(text = stringResource(Res.string.context_thread_usage), style = sectionTitle, color = TextPrimary)
                 Spacer(Modifier.weight(1f))
                 Text(text = formatUsage(info.threadTotal), style = sectionTitle, color = TextPrimary)
             }
             Spacer(Modifier.height(Spacing.sm))
-            UsageRow("Input", formatUsage(info.totalInput))
-            UsageRow("Cached input (included)", formatUsage(info.totalCached))
-            UsageRow("Output", formatUsage(info.totalOutput))
-            UsageRow("Reasoning output (included)", formatUsage(info.totalReasoning))
+            UsageRow(stringResource(Res.string.context_input), formatUsage(info.totalInput))
+            UsageRow(stringResource(Res.string.context_cached), formatUsage(info.totalCached))
+            UsageRow(stringResource(Res.string.context_output), formatUsage(info.totalOutput))
+            UsageRow(stringResource(Res.string.context_reasoning), formatUsage(info.totalReasoning))
             Spacer(Modifier.height(Spacing.sm))
             Text(
-                text = "Cumulative provider-reported usage in the current thread transcript.",
+                text = stringResource(Res.string.context_usage_note),
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSubtle,
             )
@@ -167,14 +172,14 @@ fun ContextPanel(
             Spacer(Modifier.height(Spacing.lg))
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(text = "Compactions", style = sectionTitle, color = TextPrimary)
+                Text(text = stringResource(Res.string.context_compactions), style = sectionTitle, color = TextPrimary)
                 Spacer(Modifier.weight(1f))
                 Text(text = info.compactions.toString(), style = sectionTitle, color = TextPrimary)
             }
             Spacer(Modifier.height(Spacing.xs))
             UsageRow(
-                label = "Latest",
-                value = info.lastCompaction.ifBlank { "nothing compacted yet" },
+                label = stringResource(Res.string.context_latest),
+                value = info.lastCompaction.ifBlank { stringResource(Res.string.context_nothing_compacted) },
                 muted = true,
             )
         }

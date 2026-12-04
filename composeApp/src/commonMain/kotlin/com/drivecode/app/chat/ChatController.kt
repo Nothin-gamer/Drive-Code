@@ -2,7 +2,9 @@ package com.drivecode.app.chat
 
 import com.drivecode.app.provider.LlmEvent
 import com.drivecode.app.provider.LlmRequest
+import com.drivecode.app.provider.ConnectionTest
 import com.drivecode.app.provider.providerFor
+import com.drivecode.app.provider.testProviderConnection
 import com.drivecode.app.model.AppSettings
 import com.drivecode.app.model.ChatMessage
 import com.drivecode.app.model.Conversation
@@ -147,6 +149,10 @@ class ChatController(
     fun dismissError() {
         _state.update { it.copy(error = null) }
     }
+
+    /** Checks an unsaved draft from Settings without touching the live settings. */
+    suspend fun testConnection(candidate: AppSettings): ConnectionTest =
+        testProviderConnection(candidate)
 
     fun resolveApproval(approved: Boolean, approveTurn: Boolean = false) {
         approval?.complete(ApprovalDecision(approved, approveTurn))

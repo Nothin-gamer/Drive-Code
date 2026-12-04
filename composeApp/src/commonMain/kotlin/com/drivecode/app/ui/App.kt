@@ -67,9 +67,11 @@ import com.drivecode.app.platform.isTouchPlatform
 import com.drivecode.app.platform.openDirectoryPicker
 import com.drivecode.app.platform.platformLabel
 import com.drivecode.app.platform.supportsAgentTools
+import com.drivecode.app.resources.*
 import com.drivecode.app.remote.RemoteClient
 import com.drivecode.app.remote.RemoteUiState
 import com.drivecode.app.remote.toContextInfo
+import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.launch
 
 @Composable
@@ -264,6 +266,7 @@ fun DriveCodeApp(controller: ChatController = remember { ChatController() }) {
                             showSettings = false
                         },
                         onPickFolder = { initial -> openDirectoryPicker(initial) },
+                        onTestConnection = { draft -> controller.testConnection(draft) },
                         modifier = Modifier
                             .align(Alignment.Center)
                             .fillMaxWidth(0.94f)
@@ -472,8 +475,10 @@ private fun TopBar(
     val credential = state.settings.credential()
     val providerLabel = snapshot?.host?.takeIf { it.isNotBlank() }
         ?: if (compact) state.settings.provider.shortLabel else state.settings.provider.label
-    val modelLabel = snapshot?.let { folderNameOf(it.workspace) ?: "no folder" }
-        ?: credential.model.ifBlank { "no model" }
+    val noFolder = stringResource(Res.string.app_no_folder)
+    val noModel = stringResource(Res.string.app_no_model)
+    val modelLabel = snapshot?.let { folderNameOf(it.workspace) ?: noFolder }
+        ?: credential.model.ifBlank { noModel }
     val providerStyle = MaterialTheme.typography.titleSmall.toSpanStyle().copy(color = TextPrimary)
     val slashStyle = MaterialTheme.typography.labelMedium.toSpanStyle().copy(color = TextSubtle)
     val modelStyle = MaterialTheme.typography.labelMedium.toSpanStyle().copy(color = TextMuted)
@@ -498,7 +503,7 @@ private fun TopBar(
                     contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.xs),
                 ) {
                     Text(
-                        text = "chats",
+                        text = stringResource(Res.string.app_chats),
                         style = MaterialTheme.typography.labelMedium,
                         color = TextSecondary,
                         maxLines = 1,
@@ -573,7 +578,7 @@ private fun TopBar(
                         )
                         Spacer(Modifier.width(Spacing.sm))
                         Text(
-                            text = if (folderName.isNullOrBlank()) "no folder" else folderName,
+                            text = if (folderName.isNullOrBlank()) stringResource(Res.string.app_no_folder) else folderName,
                             style = MaterialTheme.typography.labelMedium,
                             color = if (state.toolsAvailable) TextSecondary else TextMuted,
                             maxLines = 1,
@@ -586,7 +591,7 @@ private fun TopBar(
 
             if (!supportsAgentTools) {
                 CompactTextAction(
-                    label = "pc",
+                    label = stringResource(Res.string.app_pc),
                     onClick = onOpenConnect,
                     color = if (snapshot != null) Accent else TextMuted,
                     style = MaterialTheme.typography.labelLarge,
@@ -600,7 +605,7 @@ private fun TopBar(
                 )
             }
             CompactTextAction(
-                label = "+ new",
+                label = stringResource(Res.string.app_new),
                 onClick = onNewChat,
                 color = Accent,
                 style = MaterialTheme.typography.labelLarge,
@@ -613,7 +618,7 @@ private fun TopBar(
                 visualShape = RoundedCornerShape(Radius.sm),
             )
             CompactTextAction(
-                label = "settings",
+                label = stringResource(Res.string.app_settings),
                 onClick = onOpenSettings,
                 color = TextMuted,
                 style = MaterialTheme.typography.labelLarge,
@@ -663,7 +668,7 @@ fun ChatListPanel(
             LogoMark(20)
             Spacer(Modifier.width(Spacing.md))
             Text(
-                text = "Drive Code",
+                text = stringResource(Res.string.app_name),
                 style = MaterialTheme.typography.titleMedium,
                 color = TextPrimary,
             )
@@ -678,7 +683,7 @@ fun ChatListPanel(
             )
         ) {
             PillButton(
-                label = "+  New chat",
+                label = stringResource(Res.string.app_new_chat),
                 onClick = {
                     controller.newChat()
                     onNavigate()
@@ -712,7 +717,7 @@ fun ChatListPanel(
                     Box(Modifier.weight(1f)) {
                         if (search.isEmpty()) {
                             Text(
-                                text = "Search chats...",
+                                text = stringResource(Res.string.app_search_chats),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextSubtle,
                             )
@@ -742,7 +747,7 @@ fun ChatListPanel(
         }
 
         Text(
-            text = "CHATS",
+            text = stringResource(Res.string.app_chats_heading).uppercase(),
             style = MaterialTheme.typography.labelSmall,
             color = TextSubtle,
             modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs),
@@ -750,7 +755,11 @@ fun ChatListPanel(
 
         if (filtered.isEmpty()) {
             Text(
-                text = if (state.conversations.isEmpty()) "No chats yet." else "No matching chats.",
+                text = if (state.conversations.isEmpty()) {
+                    stringResource(Res.string.app_no_chats)
+                } else {
+                    stringResource(Res.string.app_no_matching_chats)
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = TextMuted,
                 modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
@@ -787,14 +796,18 @@ fun ChatListPanel(
                 )
                 Spacer(Modifier.width(Spacing.sm))
                 Text(
-                    text = platformLabel.lowercase() + " · " + if (state.toolsAvailable) "tools on" else "chat only",
+                    text = platformLabel.lowercase() + " · " + if (state.toolsAvailable) {
+                        stringResource(Res.string.app_tools_on)
+                    } else {
+                        stringResource(Res.string.app_chat_only)
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = TextMuted,
                 )
             }
             Spacer(Modifier.height(Spacing.xxs))
             Text(
-                text = "stored locally on device",
+                text = stringResource(Res.string.app_stored_locally),
                 style = MaterialTheme.typography.labelSmall,
                 color = TextSubtle,
             )
@@ -846,7 +859,7 @@ private fun ConversationRow(
             }
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = conversation.title.ifBlank { "New chat" },
+                    text = conversation.title.ifBlank { stringResource(Res.string.app_new_chat_title) },
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
                     color = if (selected) TextPrimary else TextSecondary,
@@ -854,7 +867,10 @@ private fun ConversationRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "${conversation.messages.count { it.role != Role.TOOL }} messages",
+                    text = stringResource(
+                        Res.string.app_messages_count,
+                        conversation.messages.count { it.role != Role.TOOL },
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = TextSubtle,
                 )

@@ -42,18 +42,21 @@ actual fun localNetworkAddresses(): List<String> = runCatching {
         .distinct()
 }.getOrDefault(emptyList())
 
+/** App data folder shared by settings, chats and stored keys. */
+internal fun dataDirectory(): File = run {
+    val home = System.getProperty("user.home") ?: "."
+    val onWindows = System.getProperty("os.name").orEmpty().lowercase().contains("win")
+    val base = if (onWindows) {
+        File(System.getenv("APPDATA") ?: home, "DriveCode")
+    } else {
+        File(home, ".drivecode")
+    }
+    base.apply { mkdirs() }
+}
+
 actual class PlatformStorage actual constructor() {
 
-    private val dir: File = run {
-        val home = System.getProperty("user.home") ?: "."
-        val onWindows = System.getProperty("os.name").orEmpty().lowercase().contains("win")
-        val base = if (onWindows) {
-            File(System.getenv("APPDATA") ?: home, "DriveCode")
-        } else {
-            File(home, ".drivecode")
-        }
-        base.apply { mkdirs() }
-    }
+    private val dir: File = dataDirectory()
 
     actual fun read(name: String): String? =
         File(dir, name).takeIf { it.isFile }?.readText()

@@ -51,6 +51,7 @@ kotlin {
                 implementation(compose.foundation)
                 implementation(compose.material3)
                 implementation(compose.ui)
+                implementation(compose.components.resources)
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
                 implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
                 implementation("io.ktor:ktor-client-core:3.0.3")
@@ -69,6 +70,7 @@ kotlin {
         val desktopMain by getting {
             dependencies {
                 implementation(compose.desktop.currentOs)
+                implementation("net.java.dev.jna:jna-platform:5.14.0")
                 implementation("io.ktor:ktor-client-okhttp:3.0.3")
                 implementation("io.ktor:ktor-server-core:3.0.3")
                 implementation("io.ktor:ktor-server-cio:3.0.3")
@@ -109,6 +111,10 @@ android {
             isMinifyEnabled = false
         }
     }
+}
+
+compose.resources {
+    packageOfResClass = "com.drivecode.app.resources"
 }
 
 compose.desktop {

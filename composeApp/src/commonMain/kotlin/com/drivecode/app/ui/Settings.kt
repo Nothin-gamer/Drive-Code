@@ -25,6 +25,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,7 +49,10 @@ import com.drivecode.app.model.ProviderKind
 import com.drivecode.app.platform.isTouchPlatform
 import com.drivecode.app.platform.localNetworkAddresses
 import com.drivecode.app.platform.supportsAgentTools
+import com.drivecode.app.provider.ConnectionTest
 import com.drivecode.app.remote.newPairCode
+import com.drivecode.app.resources.*
+import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.launch
 
 @Composable
@@ -57,12 +61,19 @@ fun SettingsPanel(
     onDismiss: () -> Unit,
     onSave: (AppSettings) -> Unit,
     onPickFolder: suspend (String) -> String?,
+    onTestConnection: suspend (AppSettings) -> ConnectionTest,
     modifier: Modifier = Modifier,
 ) {
     var draft by remember(state.settings) { mutableStateOf(state.settings) }
     var showKey by remember { mutableStateOf(false) }
+    var testing by remember { mutableStateOf(false) }
+    var testResult by remember { mutableStateOf<ConnectionTest?>(null) }
     val scope = rememberCoroutineScope()
     val credential = draft.credential()
+
+    LaunchedEffect(draft.provider, credential.apiKey, credential.baseUrl, credential.model) {
+        testResult = null
+    }
 
     val sheetHorizontal = if (isTouchPlatform) Spacing.lg else Spacing.xl
 
@@ -85,18 +96,18 @@ fun SettingsPanel(
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = "Settings",
+                        text = stringResource(Res.string.settings_title),
                         style = MaterialTheme.typography.titleLarge,
                         color = TextPrimary,
                     )
                     Text(
-                        text = "Keys, chats and tool output stay on this device.",
+                        text = stringResource(Res.string.settings_subtitle),
                         style = MaterialTheme.typography.bodySmall,
                         color = TextMuted,
                     )
                 }
                 CompactTextAction(
-                    label = "close",
+                    label = stringResource(Res.string.settings_close),
                     onClick = onDismiss,
                     color = TextMuted,
                     style = MaterialTheme.typography.labelMedium,
@@ -116,7 +127,7 @@ fun SettingsPanel(
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = sheetHorizontal, vertical = Spacing.lg),
             ) {
-                Label("provider")
+                Label(stringResource(Res.string.settings_provider))
                 if (!isTouchPlatform) {
                     Spacer(Modifier.height(Spacing.sm))
                 }
@@ -135,8 +146,12 @@ fun SettingsPanel(
 
                 Spacer(Modifier.height(if (isTouchPlatform) Spacing.xs else Spacing.lg))
                 CompactField(
-                    label = "api key",
-                    actionLabel = if (showKey) "hide" else "show",
+                    label = stringResource(Res.string.settings_api_key),
+                    actionLabel = if (showKey) {
+                        stringResource(Res.string.settings_hide)
+                    } else {
+                        stringResource(Res.string.settings_show)
+                    },
                     onAction = { showKey = !showKey },
                     value = credential.apiKey,
                     hint = draft.provider.keyHint,
@@ -148,8 +163,8 @@ fun SettingsPanel(
                 val hasBaseUrlReset = credential.baseUrl != draft.provider.defaultBaseUrl
                 Spacer(Modifier.height(if (isTouchPlatform && hasBaseUrlReset) Spacing.xs else Spacing.md))
                 CompactField(
-                    label = "base url",
-                    actionLabel = if (hasBaseUrlReset) "default" else null,
+                    label = stringResource(Res.string.settings_base_url),
+                    actionLabel = if (hasBaseUrlReset) stringResource(Res.string.settings_default) else null,
                     onAction = {
                         draft = draft.withCredential(credential.copy(baseUrl = draft.provider.defaultBaseUrl))
                     },
@@ -176,7 +191,7 @@ fun SettingsPanel(
 
                 Spacer(Modifier.height(if (isTouchPlatform && draft.provider == ProviderKind.OPENAI) Spacing.xs else Spacing.md))
                 CompactField(
-                    label = "model",
+                    label = stringResource(Res.string.settings_model),
                     value = credential.model,
                     hint = draft.provider.modelHint,
                     mono = true,
@@ -191,12 +206,44 @@ fun SettingsPanel(
                     onSelect = { model -> draft = draft.withCredential(credential.copy(model = model)) },
                 )
 
+                Spacer(Modifier.height(if (isTouchPlatform) Spacing.xs else Spacing.sm))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    PillButton(
+                        label = if (testing) {
+                            stringResource(Res.string.settings_testing)
+                        } else {
+                            stringResource(Res.string.settings_test_connection)
+                        },
+                        enabled = !testing,
+                        onClick = {
+                            testing = true
+                            scope.launch {
+                                testResult = onTestConnection(draft)
+                                testing = false
+                            }
+                        },
+                    )
+                    val outcome = testResult
+                    if (outcome != null) {
+                        Spacer(Modifier.width(Spacing.md))
+                        Text(
+                            text = connectionMessage(outcome, credential.model),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (outcome is ConnectionTest.Ok) Accent else Danger,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+
                 val autoLimit = ContextWindow.limitFor(draft.provider, credential.model)
                 Spacer(Modifier.height(if (isTouchPlatform) Spacing.xs else Spacing.md))
                 CompactField(
-                    label = "context window",
+                    label = stringResource(Res.string.settings_context_window),
                     value = if (draft.contextLimit > 0) draft.contextLimit.toString() else "",
-                    hint = "auto · ${formatTokens(autoLimit)}",
+                    hint = stringResource(Res.string.settings_auto, formatTokens(autoLimit)),
                     mono = true,
                     onChange = { typed ->
                         val digits = typed.filter { it.isDigit() }.take(9)
@@ -205,7 +252,7 @@ fun SettingsPanel(
                 )
                 Spacer(Modifier.height(Spacing.xs))
                 Text(
-                    text = "Auto uses ${formatTokens(autoLimit)} tokens for this model. Older tool output is shortened first, then the oldest turns are left out of the request.",
+                    text = stringResource(Res.string.settings_context_help, formatTokens(autoLimit)),
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSubtle,
                 )
@@ -213,11 +260,11 @@ fun SettingsPanel(
                 val hasPromptReset = draft.systemPrompt != DEFAULT_SYSTEM_PROMPT
                 Spacer(Modifier.height(if (isTouchPlatform) Spacing.xs else Spacing.md))
                 CompactField(
-                    label = "system prompt",
-                    actionLabel = if (hasPromptReset) "reset" else null,
+                    label = stringResource(Res.string.settings_system_prompt),
+                    actionLabel = if (hasPromptReset) stringResource(Res.string.settings_reset) else null,
                     onAction = { draft = draft.copy(systemPrompt = DEFAULT_SYSTEM_PROMPT) },
                     value = draft.systemPrompt,
-                    hint = "How the assistant should behave",
+                    hint = stringResource(Res.string.settings_system_hint),
                     multiline = true,
                     onChange = { draft = draft.copy(systemPrompt = it) },
                 )
@@ -229,15 +276,15 @@ fun SettingsPanel(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            text = "Agent tools",
+                            text = stringResource(Res.string.settings_agent_tools),
                             style = MaterialTheme.typography.titleSmall,
                             color = TextPrimary,
                         )
                         Text(
                             text = if (supportsAgentTools) {
-                                "List, search, read, edit files and run commands in a project folder."
+                                stringResource(Res.string.settings_agent_desc)
                             } else {
-                                "File and shell tools run in the desktop build. Android stays chat-only."
+                                stringResource(Res.string.settings_agent_desc_phone)
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = TextMuted,
@@ -272,7 +319,9 @@ fun SettingsPanel(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = draft.workspacePath.ifBlank { "No folder selected" },
+                                text = draft.workspacePath.ifBlank {
+                                    stringResource(Res.string.settings_no_folder)
+                                },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (draft.workspacePath.isBlank()) TextSubtle else TextSecondary,
                                 maxLines = 1,
@@ -282,13 +331,13 @@ fun SettingsPanel(
                             Spacer(Modifier.width(Spacing.sm))
                             if (draft.workspacePath.isNotBlank()) {
                                 PillButton(
-                                    label = "clear",
+                                    label = stringResource(Res.string.settings_clear),
                                     onClick = { draft = draft.copy(workspacePath = "") },
                                 )
                                 Spacer(Modifier.width(Spacing.xs))
                             }
                             PillButton(
-                                label = "choose folder",
+                                label = stringResource(Res.string.settings_choose_folder),
                                 onClick = {
                                     scope.launch {
                                         onPickFolder(draft.workspacePath)?.let { picked ->
@@ -303,7 +352,7 @@ fun SettingsPanel(
                     if (draft.recentWorkspaces.isNotEmpty()) {
                         Spacer(Modifier.height(Spacing.sm))
                         Text(
-                            text = "recent folders",
+                            text = stringResource(Res.string.settings_recent_folders),
                             style = MaterialTheme.typography.labelSmall,
                             color = TextMuted,
                         )
@@ -319,12 +368,12 @@ fun SettingsPanel(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                text = "Max tool steps per turn",
+                                text = stringResource(Res.string.settings_max_steps),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = TextPrimary,
                             )
                             Text(
-                                text = "Stops long tool loops automatically (1–30).",
+                                text = stringResource(Res.string.settings_max_steps_help),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextMuted,
                             )
@@ -348,7 +397,7 @@ fun SettingsPanel(
                     }
 
                     Text(
-                        text = "Edits, writes and commands always ask for approval. Reads and searches stay inside the folder.",
+                        text = stringResource(Res.string.settings_tools_help),
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSubtle,
                         modifier = Modifier.padding(top = Spacing.sm),
@@ -361,12 +410,12 @@ fun SettingsPanel(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                text = "Phone control",
+                                text = stringResource(Res.string.settings_phone_control),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = TextPrimary,
                             )
                             Text(
-                                text = "Your phone sends prompts and approves edits over the local network.",
+                                text = stringResource(Res.string.settings_phone_control_help),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextMuted,
                             )
@@ -408,14 +457,14 @@ fun SettingsPanel(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(Modifier.weight(1f)) {
-                                    Label("pair code")
+                                    Label(stringResource(Res.string.settings_pair_code))
                                     Text(
                                         text = draft.phoneControlCode,
                                         style = CodeTypography.code.copy(color = Accent),
                                     )
                                 }
                                 PillButton(
-                                    label = "new code",
+                                    label = stringResource(Res.string.settings_new_code),
                                     onClick = { draft = draft.copy(phoneControlCode = newPairCode()) },
                                 )
                             }
@@ -423,7 +472,7 @@ fun SettingsPanel(
 
                         Spacer(Modifier.height(Spacing.md))
                         CompactField(
-                            label = "port",
+                            label = stringResource(Res.string.settings_port),
                             value = draft.phoneControlPort.toString(),
                             hint = "8790",
                             mono = true,
@@ -441,7 +490,7 @@ fun SettingsPanel(
                         val addresses = remember(draft.phoneControlEnabled) { localNetworkAddresses() }
                         if (addresses.isNotEmpty()) {
                             Spacer(Modifier.height(Spacing.md))
-                            Label("phone connects to")
+                            Label(stringResource(Res.string.settings_phone_addresses))
                             Spacer(Modifier.height(Spacing.xs))
                             addresses.forEach { address ->
                                 Text(
@@ -455,13 +504,18 @@ fun SettingsPanel(
                         Text(
                             text = when {
                                 state.phoneControl.error != null -> state.phoneControl.error ?: ""
-                                state.phoneControl.running && state.phoneControl.clients > 0 ->
-                                    "${state.phoneControl.clients} phone connected on port ${state.phoneControl.port}."
+                                state.phoneControl.running && state.phoneControl.clients > 0 -> stringResource(
+                                    Res.string.settings_phone_clients,
+                                    state.phoneControl.clients,
+                                    state.phoneControl.port,
+                                )
 
-                                state.phoneControl.running ->
-                                    "Waiting for a phone on port ${state.phoneControl.port}."
+                                state.phoneControl.running -> stringResource(
+                                    Res.string.settings_phone_waiting,
+                                    state.phoneControl.port,
+                                )
 
-                                else -> "Saved settings start the server. Save to apply changes."
+                                else -> stringResource(Res.string.settings_phone_saved)
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = when {
@@ -487,10 +541,30 @@ fun SettingsPanel(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                PillButton(label = "cancel", onClick = onDismiss)
+                PillButton(label = stringResource(Res.string.settings_cancel), onClick = onDismiss)
                 Spacer(Modifier.width(Spacing.sm))
-                PillButton(label = "save", onClick = { onSave(draft) }, primary = true)
+                PillButton(
+                    label = stringResource(Res.string.settings_save),
+                    onClick = { onSave(draft) },
+                    primary = true,
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun connectionMessage(result: ConnectionTest, model: String): String = when (result) {
+    is ConnectionTest.Failed -> result.message
+    is ConnectionTest.Ok -> {
+        val count = result.models.size
+        when {
+            count == 0 -> stringResource(Res.string.settings_test_no_models)
+            model.isBlank() -> stringResource(Res.string.settings_test_ok, count)
+            result.models.none { it.equals(model, ignoreCase = true) } ->
+                stringResource(Res.string.settings_test_missing_model, count, model)
+
+            else -> stringResource(Res.string.settings_test_ok_model, count)
         }
     }
 }
