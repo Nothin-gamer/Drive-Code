@@ -95,6 +95,7 @@ object Tools {
     const val APPLY_PATCH = "apply_patch"
     const val READ_URL = "read_url"
     const val FIND_FILES = "find_files"
+    const val SPAWN_AGENT = "spawn_agent"
 
     /** One call can name a handful of files; more would flood the window. */
     private const val MAX_READ_FILES = 8
@@ -355,6 +356,25 @@ object Tools {
             ),
         ),
         ToolSpec(
+            name = SPAWN_AGENT,
+            description = "Hand one self-contained question to a helper that reads the project by itself and answers in " +
+                "a single message. Use it for a wide read-only search you do not want to fill this thread with, for " +
+                "example \"where is the retry timeout set and what value does it use\". A helper can only list, search " +
+                "and read; it cannot edit, run commands or open links. The answer names the paths it used.",
+            parameters = schema(
+                required = listOf("task"),
+                properties = buildJsonObject {
+                    put("task", buildJsonObject {
+                        put("type", "string")
+                        put(
+                            "description",
+                            "The question, written so it can be answered without this conversation.",
+                        )
+                    })
+                },
+            ),
+        ),
+        ToolSpec(
             name = APPLY_PATCH,
             description = "Change several files or several places in one file with a single patch. Needs user approval once. " +
                 "Format: lines of *** Begin Patch, then *** Update File: path with @@ hunks, *** Add File: path, or " +
@@ -374,6 +394,18 @@ object Tools {
     )
 
     val names: Set<String> = specs.mapTo(LinkedHashSet()) { it.name }
+
+    /** Tools a helper may call: every one of them only reads, so none needs approval. */
+    val readOnlyNames: Set<String> = linkedSetOf(
+        LIST_FILES,
+        GLOB,
+        SEARCH_FILES,
+        CODE_SEARCH,
+        READ_FILE,
+        READ_FILES,
+    )
+
+    val readOnlySpecs: List<ToolSpec> = specs.filter { it.name in readOnlyNames }
 
     fun requiresApproval(name: String): Boolean =
         name == WRITE_FILE || name == EDIT_FILE || name == RUN_COMMAND ||
@@ -444,6 +476,8 @@ object Tools {
                 val label = normalizeUrl(url)?.let { urlLabel(it) }
                 if (label.isNullOrBlank()) "Open a link" else "Open $label"
             }
+
+            SPAWN_AGENT -> "Ask a helper: \"${args.string("task")?.take(48) ?: "?"}\""
 
             APPLY_PATCH -> {
                 val parsed = parsePatch(args.string("patch").orEmpty())
@@ -565,6 +599,11 @@ object Tools {
 
                 READ_URL -> readUrlPage(
                     args.string("url") ?: return ToolResult("Missing url argument.", true)
+                )
+
+                SPAWN_AGENT -> ToolResult(
+                    "spawn_agent runs in the chat loop, not here. Ask the user to send the question again.",
+                    true,
                 )
 
                 else -> ToolResult("Unknown tool: ${call.name}", true)

@@ -627,6 +627,23 @@ class ChatController(
                     )
                     continue
                 }
+                // A helper only reads, so it needs neither approval nor a slot in this thread.
+                if (call.name == Tools.SPAWN_AGENT) {
+                    val task = Tools.argument(call, "task")?.trim().orEmpty()
+                    val result = if (task.isEmpty()) {
+                        ToolResult("Missing task argument.", true)
+                    } else {
+                        val helper = SubAgent(provider, runner, profile?.detail.orEmpty())
+                        _state.update { it.copy(status = "Helper is reading the project ...") }
+                        try {
+                            helper.run(task) { note -> _state.update { it.copy(status = note) } }
+                        } finally {
+                            _state.update { it.copy(status = "") }
+                        }
+                    }
+                    conversation = appendTool(conversation, call, result)
+                    continue
+                }
                 // Routing a task to files needs the folder listing but no approval.
                 if (call.name == Tools.FIND_FILES) {
                     _state.update { it.copy(status = "Finding files ...") }
