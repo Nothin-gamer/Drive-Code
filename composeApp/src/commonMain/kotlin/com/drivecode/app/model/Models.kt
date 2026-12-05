@@ -150,6 +150,8 @@ data class AppSettings(
     val workspacePath: String = "",
     val recentWorkspaces: List<String> = emptyList(),
     val maxSteps: Int = 12,
+    /** Exact command lines that run without asking again. */
+    val allowedCommands: List<String> = emptyList(),
     /** 0 keeps the per-model default; anything else is the window used for the meter. */
     val contextLimit: Int = 0,
     val phoneControlEnabled: Boolean = false,
@@ -185,7 +187,7 @@ Your job is to help the user design, write, debug and explain code. Follow these
 
 You have tools to inspect and edit the user's project on desktop: list_files, glob, search_files, code_search, read_file, read_files, edit_file, write_file, apply_patch, run_command, write_todos, read_url, find_files, spawn_agent, ask_user.
 Use glob to locate files by name, code_search for regular expressions, and read_files when several paths are already known.
-Read or search before you write. Prefer edit_file for surgical changes to existing files instead of rewriting the whole file with write_file. Keep edits minimal and explain what changed. Every write, edit, or command needs the user's approval.
+Read or search before you write. Prefer edit_file for surgical changes to existing files instead of rewriting the whole file with write_file. Keep edits minimal and explain what changed. Every write, edit, or command needs the user's approval, except a command the user chose to always allow; that exact line runs without asking again.
 When the user points at documentation or an error page you cannot see, call read_url for it instead of guessing what it says. It only reaches public http and https addresses.
 When you do not know where something lives in a large project, call find_files with the behaviour you are after before guessing paths; it returns a short ranked list to read.
 When answering a question of your own needs many reads and searches, call spawn_agent with one self-contained question instead of doing them here: the helper reads the project by itself and returns a short answer with the paths it used, so this thread stays small. It cannot edit files, run commands or open links, so keep every write in this thread.

@@ -50,11 +50,14 @@ data class PendingApproval(
     val title: String,
     val detail: String,
     val preview: String = "",
+    /** Only a command can be allowed for good, because it matches exactly. */
+    val canRemember: Boolean = false,
 )
 
 private data class ApprovalDecision(
     val approved: Boolean,
     val approveTurn: Boolean = false,
+    val remember: Boolean = false,
 )
 
 /** A follow-up typed while a turn runs, sent as soon as that turn ends. */
@@ -209,8 +212,12 @@ class ChatController(
     suspend fun testConnection(candidate: AppSettings): ConnectionTest =
         testProviderConnection(candidate)
 
-    fun resolveApproval(approved: Boolean, approveTurn: Boolean = false) {
-        approval?.complete(ApprovalDecision(approved, approveTurn))
+    fun resolveApproval(
+        approved: Boolean,
+        approveTurn: Boolean = false,
+        remember: Boolean = false,
+    ) {
+        approval?.complete(ApprovalDecision(approved, approveTurn, remember))
         approval = null
     }
 
@@ -228,6 +235,23 @@ class ChatController(
         val pending = answer ?: return
         answer = null
         pending.complete(null)
+    }
+
+    /** True when this exact command was allowed earlier and needs no prompt. */
+    private fun isAllowedCommand(call: ToolCall): Boolean {
+        val command = Tools.argument(call, "command")?.trim().orEmpty()
+        return command.isNotEmpty() && command in settings.allowedCommands
+    }
+
+    /** Remembers one exact command so it runs without asking next time. */
+    private fun rememberCommand(call: ToolCall) {
+        val command = Tools.argument(call, "command")?.trim().orEmpty()
+        if (command.isEmpty() || command in settings.allowedCommands) return
+        settings = settings.copy(
+            allowedCommands = (settings.allowedCommands + command).takeLast(MAX_ALLOWED_COMMANDS)
+        )
+        store.saveSettings(settings)
+        publish()
     }
 
     fun stop() {
@@ -707,7 +731,8 @@ class ChatController(
                     conversation = appendTool(conversation, call, result)
                     continue
                 }
-                if (Tools.requiresApproval(call.name) && !turnAutoApproved) {
+                val alreadyAllowed = call.name == Tools.RUN_COMMAND && isAllowedCommand(call)
+                if (Tools.requiresApproval(call.name) && !turnAutoApproved && !alreadyAllowed) {
                     val decision = awaitApproval(call)
                     if (!decision.approved) {
                         conversation = appendTool(
@@ -718,6 +743,7 @@ class ChatController(
                         continue
                     }
                     if (decision.approveTurn) turnAutoApproved = true
+                    if (decision.remember) rememberCommand(call)
                 }
 
                 _state.update { it.copy(status = Tools.describe(call) + " ...") }
@@ -851,6 +877,7 @@ class ChatController(
                     title = Tools.approvalTitle(call.name),
                     detail = Tools.describe(call),
                     preview = Tools.preview(call),
+                    canRemember = call.name == Tools.RUN_COMMAND,
                 )
             )
         }
@@ -1134,6 +1161,9 @@ private const val COMPACT_TARGET_SHARE = 0.5
 /** Files walked when narrowing a search, and how many of them the helper sees. */
 /** A question card holds one paragraph, not an essay. */
 private const val QUESTION_CHARS = 500
+
+/** Remembered commands are a short list, not a history. */
+private const val MAX_ALLOWED_COMMANDS = 20
 
 private const val FIND_FILES_SCAN = 1200
 private const val FIND_FILES_PROMPT_MAX = 160

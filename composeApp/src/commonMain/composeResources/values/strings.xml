@@ -54,6 +54,7 @@
     <string name="chat_deny">deny</string>
     <string name="chat_approve">approve</string>
     <string name="chat_approve_turn">approve turn</string>
+    <string name="chat_approve_always">always allow</string>
     <string name="chat_question_label">question</string>
     <string name="chat_question_placeholder">Your answer...</string>
     <string name="chat_answer">answer</string>
@@ -114,6 +115,8 @@
     <string name="settings_choose_folder">choose folder</string>
     <string name="settings_recent_folders">recent folders</string>
     <string name="settings_max_steps">Max tool steps per turn</string>
+    <string name="settings_allowed_commands">Allowed commands</string>
+    <string name="settings_allowed_commands_count">%1$d run without asking. Exact command match only; clear the list to be asked again.</string>
     <string name="settings_max_steps_help">Stops long tool loops automatically (1–30).</string>
     <string name="settings_tools_help">Edits, writes and commands always ask for approval. Reads and searches stay inside the folder.</string>
     <string name="settings_phone_control">Phone control</string>

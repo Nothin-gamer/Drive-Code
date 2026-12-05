@@ -36,6 +36,7 @@ data class RemoteApproval(
     val title: String,
     val detail: String,
     val preview: String = "",
+    val canRemember: Boolean = false,
 )
 
 /** A question the desktop agent is waiting on; the phone can answer or skip it. */
@@ -97,6 +98,7 @@ data class RemoteCommand(
     val id: String = "",
     val approved: Boolean = false,
     val approveTurn: Boolean = false,
+    val remember: Boolean = false,
     val images: List<RemoteImage> = emptyList(),
 ) {
     companion object {
@@ -147,7 +149,7 @@ fun ChatUiState.toRemoteSnapshot(host: String): RemoteSnapshot {
             },
         chats = conversations.take(40).map { RemoteChat(it.id, it.title, it.updatedAt) },
         approval = pendingApproval?.let {
-            RemoteApproval(it.call.id, it.title, it.detail, it.preview)
+            RemoteApproval(it.call.id, it.title, it.detail, it.preview, it.canRemember)
         },
         question = pendingQuestion?.let {
             RemoteQuestion(it.call.id, it.question, it.options)

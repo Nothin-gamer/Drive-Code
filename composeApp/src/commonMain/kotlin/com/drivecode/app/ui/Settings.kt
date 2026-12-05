@@ -445,6 +445,32 @@ fun SettingsPanel(
                         modifier = Modifier.padding(top = Spacing.sm),
                     )
 
+                    if (draft.allowedCommands.isNotEmpty()) {
+                        Spacer(Modifier.height(Spacing.md))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(Res.string.settings_allowed_commands),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = TextPrimary,
+                                )
+                                Text(
+                                    text = stringResource(
+                                        Res.string.settings_allowed_commands_count,
+                                        draft.allowedCommands.size,
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextMuted,
+                                )
+                            }
+                            Spacer(Modifier.width(Spacing.md))
+                            PillButton(
+                                label = stringResource(Res.string.settings_clear),
+                                onClick = { draft = draft.copy(allowedCommands = emptyList()) },
+                            )
+                        }
+                    }
+
                     Spacer(Modifier.height(Spacing.xl))
                     HorizontalDivider(thickness = Stroke.hairline, color = OutlineSubtle)
                     Spacer(Modifier.height(Spacing.lg))

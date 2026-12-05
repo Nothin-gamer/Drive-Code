@@ -1233,6 +1233,12 @@ private fun ApprovalCard(approval: PendingApproval, controller: ChatController) 
                                 label = stringResource(Res.string.chat_approve_turn),
                                 onClick = { controller.resolveApproval(approved = true, approveTurn = true) },
                             )
+                            if (approval.canRemember) {
+                                PillButton(
+                                    label = stringResource(Res.string.chat_approve_always),
+                                    onClick = { controller.resolveApproval(approved = true, remember = true) },
+                                )
+                            }
                             PillButton(
                                 label = stringResource(Res.string.chat_approve),
                                 onClick = { controller.resolveApproval(approved = true, approveTurn = false) },
@@ -1267,6 +1273,13 @@ private fun ApprovalCard(approval: PendingApproval, controller: ChatController) 
                             label = stringResource(Res.string.chat_approve_turn),
                             onClick = { controller.resolveApproval(approved = true, approveTurn = true) },
                         )
+                        if (approval.canRemember) {
+                            Spacer(Modifier.width(Spacing.sm))
+                            PillButton(
+                                label = stringResource(Res.string.chat_approve_always),
+                                onClick = { controller.resolveApproval(approved = true, remember = true) },
+                            )
+                        }
                         Spacer(Modifier.width(Spacing.sm))
                         PillButton(
                             label = stringResource(Res.string.chat_approve),

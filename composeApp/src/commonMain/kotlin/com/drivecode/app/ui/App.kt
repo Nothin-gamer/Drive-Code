@@ -188,8 +188,8 @@ fun DriveCodeApp(controller: ChatController = remember { ChatController() }) {
                                 onEdit = remote::editAndResend,
                                 onStop = remote::stop,
                                 onRegenerate = remote::regenerate,
-                                onApprove = { approved, approveTurn ->
-                                    remote.resolveApproval(approved, approveTurn)
+                                onApprove = { approved, approveTurn, remember ->
+                                    remote.resolveApproval(approved, approveTurn, remember)
                                 },
                                 onAnswer = remote::answer,
                                 onDismissError = remote::dismissError,

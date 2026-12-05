@@ -121,8 +121,15 @@ class RemoteClient {
 
     fun restore() = enqueue(RemoteCommand(RemoteCommand.RESTORE))
 
-    fun resolveApproval(approved: Boolean, approveTurn: Boolean = false) {
-        enqueue(RemoteCommand(RemoteCommand.APPROVAL, approved = approved, approveTurn = approveTurn))
+    fun resolveApproval(approved: Boolean, approveTurn: Boolean = false, remember: Boolean = false) {
+        enqueue(
+            RemoteCommand(
+                RemoteCommand.APPROVAL,
+                approved = approved,
+                approveTurn = approveTurn,
+                remember = remember,
+            )
+        )
     }
 
     /** Empty text skips the question. */

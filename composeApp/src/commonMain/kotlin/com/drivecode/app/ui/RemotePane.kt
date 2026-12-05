@@ -85,7 +85,7 @@ fun RemotePane(
     onEdit: (String, String, List<ImageAttachment>) -> Unit,
     onStop: () -> Unit,
     onRegenerate: () -> Unit,
-    onApprove: (approved: Boolean, approveTurn: Boolean) -> Unit,
+    onApprove: (approved: Boolean, approveTurn: Boolean, remember: Boolean) -> Unit,
     onAnswer: (String) -> Unit,
     onDismissError: () -> Unit,
     modifier: Modifier = Modifier,
@@ -800,7 +800,7 @@ private fun RemoteQuestionCard(
 @Composable
 private fun RemoteApprovalCard(
     approval: RemoteApproval,
-    onApprove: (Boolean, Boolean) -> Unit,
+    onApprove: (Boolean, Boolean, Boolean) -> Unit,
 ) {
     Surface(
         color = SurfaceRaised,
@@ -839,15 +839,21 @@ private fun RemoteApprovalCard(
                     ) {
                         PillButton(
                             label = stringResource(Res.string.chat_deny),
-                            onClick = { onApprove(false, false) },
+                            onClick = { onApprove(false, false, false) },
                         )
                         PillButton(
                             label = stringResource(Res.string.chat_approve_turn),
-                            onClick = { onApprove(true, true) },
+                            onClick = { onApprove(true, true, false) },
                         )
+                        if (approval.canRemember) {
+                            PillButton(
+                                label = stringResource(Res.string.chat_approve_always),
+                                onClick = { onApprove(true, false, true) },
+                            )
+                        }
                         PillButton(
                             label = stringResource(Res.string.chat_approve),
-                            onClick = { onApprove(true, false) },
+                            onClick = { onApprove(true, false, false) },
                             primary = true,
                         )
                     }
@@ -871,17 +877,24 @@ private fun RemoteApprovalCard(
                         Spacer(Modifier.width(Spacing.md))
                         PillButton(
                             label = stringResource(Res.string.chat_deny),
-                            onClick = { onApprove(false, false) },
+                            onClick = { onApprove(false, false, false) },
                         )
                         Spacer(Modifier.width(Spacing.sm))
                         PillButton(
                             label = stringResource(Res.string.chat_approve_turn),
-                            onClick = { onApprove(true, true) },
+                            onClick = { onApprove(true, true, false) },
                         )
+                        if (approval.canRemember) {
+                            Spacer(Modifier.width(Spacing.sm))
+                            PillButton(
+                                label = stringResource(Res.string.chat_approve_always),
+                                onClick = { onApprove(true, false, true) },
+                            )
+                        }
                         Spacer(Modifier.width(Spacing.sm))
                         PillButton(
                             label = stringResource(Res.string.chat_approve),
-                            onClick = { onApprove(true, false) },
+                            onClick = { onApprove(true, false, false) },
                             primary = true,
                         )
                     }
