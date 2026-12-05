@@ -145,6 +145,10 @@
     <string name="context_instructions">Project instructions</string>
     <string name="context_instructions_found">%1$s · %2$d lines, sent with every request</string>
     <string name="context_instructions_none">no AGENTS.md in the folder</string>
+    <string name="context_skills">Project skills</string>
+    <string name="context_skills_one">%1$s · in %2$s</string>
+    <string name="context_skills_found">%1$d skills in %2$s</string>
+    <string name="context_skills_none">no .md files in .drivecode/skills</string>
 
     <!-- Phone connection -->
     <string name="connect_title">Control a computer</string>

@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.drivecode.app.chat.ContextInfo
 import com.drivecode.app.chat.ProjectInstructions
 import com.drivecode.app.chat.ProjectProfile
+import com.drivecode.app.chat.ProjectSkills
 import com.drivecode.app.chat.formatUsage
 import com.drivecode.app.chat.formatWindow
 import com.drivecode.app.resources.*
@@ -44,6 +45,7 @@ fun ContextPanel(
     info: ContextInfo,
     instructions: ProjectInstructions?,
     profile: ProjectProfile?,
+    skills: ProjectSkills?,
     canCompact: Boolean,
     onCompact: () -> Unit,
     onRestore: () -> Unit,
@@ -214,6 +216,25 @@ fun ContextPanel(
                 text = instructions?.let {
                     stringResource(Res.string.context_instructions_found, it.fileName, it.lines)
                 } ?: stringResource(Res.string.context_instructions_none),
+                style = MaterialTheme.typography.bodySmall,
+                color = TextMuted,
+            )
+
+            Spacer(Modifier.height(Spacing.md))
+            Text(
+                text = stringResource(Res.string.context_skills),
+                style = sectionTitle,
+                color = TextPrimary,
+            )
+            Spacer(Modifier.height(Spacing.xs))
+            Text(
+                text = skills?.let {
+                    if (it.count == 1) {
+                        stringResource(Res.string.context_skills_one, it.items.first().name, it.folder)
+                    } else {
+                        stringResource(Res.string.context_skills_found, it.count, it.folder)
+                    }
+                } ?: stringResource(Res.string.context_skills_none),
                 style = MaterialTheme.typography.bodySmall,
                 color = TextMuted,
             )

@@ -21,10 +21,12 @@ fun composeSystemPrompt(
     base: String,
     instructions: ProjectInstructions?,
     profile: ProjectProfile? = null,
+    skills: ProjectSkills? = null,
 ): String {
     val extras = buildList {
         profile?.let { add(it.block) }
         instructions?.let { add(it.block) }
+        skills?.let { add(it.block) }
     }
     if (extras.isEmpty()) return base
     return base.trimEnd() + "\n\n" + extras.joinToString("\n\n") + "\n"

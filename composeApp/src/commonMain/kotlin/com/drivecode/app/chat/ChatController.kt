@@ -80,6 +80,8 @@ data class ChatUiState(
     val projectInstructions: ProjectInstructions? = null,
     /** Tooling and language mix found in the folder. */
     val projectProfile: ProjectProfile? = null,
+    /** Procedures found in the folder's skills folder. */
+    val projectSkills: ProjectSkills? = null,
     /** Files the most recent turn changed, still restorable in this session. */
     val lastTurnChanges: List<FileChange> = emptyList(),
     /** Plan the agent reported for the open chat. */
@@ -106,6 +108,8 @@ class ChatController(
     private var instructionsFor: String? = null
     private var profile: ProjectProfile? = null
     private var profileFor: String? = null
+    private var skills: ProjectSkills? = null
+    private var skillsFor: String? = null
     private var job: Job? = null
     private var approval: CompletableDeferred<ApprovalDecision>? = null
     private var contextInfo: ContextInfo = ContextInfo()
@@ -119,6 +123,7 @@ class ChatController(
         applyPhoneControl()
         scope.launch {
             reloadInstructions(force = true)
+            reloadSkills(force = true)
             reloadProfile()
             measureContext()
             publish()
@@ -175,6 +180,7 @@ class ChatController(
         publish()
         scope.launch {
             reloadInstructions(force = true)
+            reloadSkills(force = true)
             reloadProfile()
             measureContext()
             publish()
@@ -454,6 +460,7 @@ class ChatController(
     private suspend fun runAgent(start: Conversation) {
         var conversation = start
         reloadInstructions(force = true)
+        reloadSkills(force = true)
         val prompt = effectiveSystemPrompt()
         val provider = providerFor(settings)
         val runner = if (settings.agentEnabled) toolRunner else null
@@ -833,6 +840,19 @@ class ChatController(
         instructionsFor = workspace
     }
 
+    /** Re-reads the skills folder each turn so edits to a procedure apply at once. */
+    private suspend fun reloadSkills(force: Boolean) {
+        val workspace = settings.workspacePath.trim()
+        if (!settings.useProjectInstructions || workspace.isBlank()) {
+            skills = null
+            skillsFor = workspace
+            return
+        }
+        if (!force && workspace == skillsFor && skills != null) return
+        skills = readProjectSkills(workspace)
+        skillsFor = workspace
+    }
+
     /** Scans the folder once per workspace change for its tooling and language mix. */
     private suspend fun reloadProfile() {
         val workspace = settings.workspacePath.trim()
@@ -842,7 +862,7 @@ class ChatController(
     }
 
     private fun effectiveSystemPrompt(): String =
-        composeSystemPrompt(settings.systemPrompt, instructions, profile)
+        composeSystemPrompt(settings.systemPrompt, instructions, profile, skills)
 
     private fun compactionSummary(info: ContextInfo): String {
         val parts = mutableListOf<String>()
@@ -987,6 +1007,7 @@ class ChatController(
                 context = contextInfo,
                 projectInstructions = instructions,
                 projectProfile = profile,
+                projectSkills = skills,
                 todos = conversation?.todos.orEmpty(),
             )
         }
