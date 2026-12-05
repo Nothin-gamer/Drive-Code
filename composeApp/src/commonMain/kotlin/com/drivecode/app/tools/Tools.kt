@@ -90,6 +90,7 @@ object Tools {
     const val RUN_COMMAND = "run_command"
     const val WRITE_TODOS = "write_todos"
     const val APPLY_PATCH = "apply_patch"
+    const val READ_URL = "read_url"
 
     /** One call can name a handful of files; more would flood the window. */
     private const val MAX_READ_FILES = 8
@@ -321,6 +322,20 @@ object Tools {
             ),
         ),
         ToolSpec(
+            name = READ_URL,
+            description = "Open a public http(s) page and return it as plain text, for documentation or error pages the user points at. " +
+                "Local and private addresses are refused. Needs user approval.",
+            parameters = schema(
+                required = listOf("url"),
+                properties = buildJsonObject {
+                    put("url", buildJsonObject {
+                        put("type", "string")
+                        put("description", "Full link, for example https://example.com/docs/api")
+                    })
+                },
+            ),
+        ),
+        ToolSpec(
             name = APPLY_PATCH,
             description = "Change several files or several places in one file with a single patch. Needs user approval once. " +
                 "Format: lines of *** Begin Patch, then *** Update File: path with @@ hunks, *** Add File: path, or " +
@@ -342,13 +357,15 @@ object Tools {
     val names: Set<String> = specs.mapTo(LinkedHashSet()) { it.name }
 
     fun requiresApproval(name: String): Boolean =
-        name == WRITE_FILE || name == EDIT_FILE || name == RUN_COMMAND || name == APPLY_PATCH
+        name == WRITE_FILE || name == EDIT_FILE || name == RUN_COMMAND ||
+            name == APPLY_PATCH || name == READ_URL
 
     fun approvalTitle(name: String): String = when (name) {
         RUN_COMMAND -> "Run a command?"
         EDIT_FILE -> "Edit a file?"
         WRITE_FILE -> "Write a file?"
         APPLY_PATCH -> "Apply this patch?"
+        READ_URL -> "Open this link?"
         else -> "Allow action?"
     }
 
@@ -401,6 +418,12 @@ object Tools {
                 "Plan $done/${items.size}"
             }
 
+            READ_URL -> {
+                val url = args.string("url").orEmpty()
+                val label = normalizeUrl(url)?.let { urlLabel(it) }
+                if (label.isNullOrBlank()) "Open a link" else "Open $label"
+            }
+
             APPLY_PATCH -> {
                 val parsed = parsePatch(args.string("patch").orEmpty())
                 val files = parsed.ops.map { it.path }
@@ -440,6 +463,8 @@ object Tools {
             }
 
             APPLY_PATCH -> args.string("patch").orEmpty().take(1200)
+
+            READ_URL -> args.string("url").orEmpty()
 
             else -> ""
         }
@@ -515,6 +540,10 @@ object Tools {
 
                 APPLY_PATCH -> runner.applyPatch(
                     args.string("patch") ?: return ToolResult("Missing patch argument.", true)
+                )
+
+                READ_URL -> readUrlPage(
+                    args.string("url") ?: return ToolResult("Missing url argument.", true)
                 )
 
                 else -> ToolResult("Unknown tool: ${call.name}", true)
