@@ -16,10 +16,18 @@ const val PROJECT_INSTRUCTIONS_FILE = "AGENTS.md"
 /** One file cannot be allowed to swallow the whole window. */
 const val PROJECT_INSTRUCTIONS_LIMIT = 12_000
 
-/** The base prompt plus the project's own rules, or the base prompt alone. */
-fun composeSystemPrompt(base: String, instructions: ProjectInstructions?): String {
-    if (instructions == null) return base
-    return base.trimEnd() + "\n\n" + instructions.block + "\n"
+/** The base prompt plus whatever the folder told us about itself. */
+fun composeSystemPrompt(
+    base: String,
+    instructions: ProjectInstructions?,
+    profile: ProjectProfile? = null,
+): String {
+    val extras = buildList {
+        profile?.let { add(it.block) }
+        instructions?.let { add(it.block) }
+    }
+    if (extras.isEmpty()) return base
+    return base.trimEnd() + "\n\n" + extras.joinToString("\n\n") + "\n"
 }
 
 internal fun projectInstructions(fileName: String, raw: String): ProjectInstructions? {

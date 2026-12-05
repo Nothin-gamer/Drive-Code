@@ -31,6 +31,8 @@ The loop stops after `maxSteps` (default 12, configurable 1–30 in Settings) to
 
 Settings → Project instructions (on by default) reads `AGENTS.md` from the root of the selected folder and appends it to the system prompt, so the rules live in the repo instead of in the settings field. The file is re-read at the start of every turn, so edits apply without restarting, and the context panel shows the file name and its line count. Files over 12 000 characters are cut before they are sent.
 
+The same panel shows a project profile built from the folder: the build tooling found at its root (Gradle, Node, Cargo, Python, CMake, git and so on), how many files it holds and the top source languages. One line of it goes into the prompt, so the agent knows the stack before its first tool call. It is rebuilt when you change folders.
+
 ## Undo a turn
 
 After a turn that wrote or edited files, a row above the composer lists what changed with added and removed line counts, and `undo` puts every file back, deleting the ones the turn created. The originals are held in memory for the latest turn only, so undo stays available until you send again, switch chat or close the app.

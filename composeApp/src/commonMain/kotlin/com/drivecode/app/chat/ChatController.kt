@@ -69,6 +69,8 @@ data class ChatUiState(
     val draftImages: List<ImageAttachment> = emptyList(),
     /** Rules loaded from the project folder, shown in the context panel. */
     val projectInstructions: ProjectInstructions? = null,
+    /** Tooling and language mix found in the folder. */
+    val projectProfile: ProjectProfile? = null,
     /** Files the most recent turn changed, still restorable in this session. */
     val lastTurnChanges: List<FileChange> = emptyList(),
 )
@@ -89,6 +91,8 @@ class ChatController(
     private var toolRunner: ToolRunner? = null
     private var instructions: ProjectInstructions? = null
     private var instructionsFor: String? = null
+    private var profile: ProjectProfile? = null
+    private var profileFor: String? = null
     private var job: Job? = null
     private var approval: CompletableDeferred<ApprovalDecision>? = null
     private var contextInfo: ContextInfo = ContextInfo()
@@ -102,6 +106,7 @@ class ChatController(
         applyPhoneControl()
         scope.launch {
             reloadInstructions(force = true)
+            reloadProfile()
             measureContext()
             publish()
         }
@@ -155,6 +160,7 @@ class ChatController(
         publish()
         scope.launch {
             reloadInstructions(force = true)
+            reloadProfile()
             measureContext()
             publish()
         }
@@ -663,8 +669,16 @@ class ChatController(
         instructionsFor = workspace
     }
 
+    /** Scans the folder once per workspace change for its tooling and language mix. */
+    private suspend fun reloadProfile() {
+        val workspace = settings.workspacePath.trim()
+        if (workspace == profileFor) return
+        profileFor = workspace
+        profile = if (workspace.isBlank()) null else readProjectProfile(workspace)
+    }
+
     private fun effectiveSystemPrompt(): String =
-        composeSystemPrompt(settings.systemPrompt, instructions)
+        composeSystemPrompt(settings.systemPrompt, instructions, profile)
 
     private fun compactionSummary(info: ContextInfo): String {
         val parts = mutableListOf<String>()
@@ -808,6 +822,7 @@ class ChatController(
                 toolsAvailable = toolRunner != null,
                 context = contextInfo,
                 projectInstructions = instructions,
+                projectProfile = profile,
             )
         }
     }

@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.drivecode.app.chat.ContextInfo
 import com.drivecode.app.chat.ProjectInstructions
+import com.drivecode.app.chat.ProjectProfile
 import com.drivecode.app.chat.formatUsage
 import com.drivecode.app.chat.formatWindow
 import com.drivecode.app.resources.*
@@ -42,6 +43,7 @@ import org.jetbrains.compose.resources.stringResource
 fun ContextPanel(
     info: ContextInfo,
     instructions: ProjectInstructions?,
+    profile: ProjectProfile?,
     canCompact: Boolean,
     onCompact: () -> Unit,
     onRestore: () -> Unit,
@@ -189,6 +191,19 @@ fun ContextPanel(
             HorizontalDivider(thickness = Stroke.hairline, color = OutlineSubtle)
             Spacer(Modifier.height(Spacing.lg))
 
+            Text(
+                text = stringResource(Res.string.context_project),
+                style = sectionTitle,
+                color = TextPrimary,
+            )
+            Spacer(Modifier.height(Spacing.xs))
+            Text(
+                text = profile?.summary ?: stringResource(Res.string.context_profile_none),
+                style = MaterialTheme.typography.bodySmall,
+                color = TextMuted,
+            )
+
+            Spacer(Modifier.height(Spacing.md))
             Text(
                 text = stringResource(Res.string.context_instructions),
                 style = sectionTitle,

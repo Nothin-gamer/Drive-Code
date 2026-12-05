@@ -134,6 +134,8 @@
     <string name="context_compactions">Compactions</string>
     <string name="context_latest">Latest</string>
     <string name="context_nothing_compacted">nothing compacted yet</string>
+    <string name="context_project">Project</string>
+    <string name="context_profile_none">no files in this folder</string>
     <string name="context_instructions">Project instructions</string>
     <string name="context_instructions_found">%1$s · %2$d lines, sent with every request</string>
     <string name="context_instructions_none">no AGENTS.md in the folder</string>
