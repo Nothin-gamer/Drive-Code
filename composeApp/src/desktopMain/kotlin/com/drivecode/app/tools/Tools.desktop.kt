@@ -1,5 +1,6 @@
 package com.drivecode.app.tools
 
+import com.drivecode.app.util.lineDelta
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -15,6 +16,12 @@ actual fun createToolRunner(workspace: String): ToolRunner? {
 private class DesktopToolRunner(override val root: String) : ToolRunner {
 
     private val rootDir = File(root)
+
+    private val ignore = IgnoreRules(rootDir)
+
+    /** Content each file had when this turn first touched it; null means it did not exist. */
+    private val turnSnapshots = LinkedHashMap<String, String?>()
+    private val turnEdits = mutableListOf<FileChange>()
 
     private val skippedFolders = setOf(
         ".git", ".gradle", ".idea", ".venv", "venv", "node_modules",
@@ -58,6 +65,7 @@ private class DesktopToolRunner(override val root: String) : ToolRunner {
             for (child in children) {
                 if (count >= 500) return
                 if (child.isDirectory && child.name in skippedFolders) continue
+                if (ignore.ignored(relative(child), child.isDirectory)) continue
                 val name = child.name
                 val entry = prefix + name
                 builder.append(entry)
@@ -121,6 +129,7 @@ private class DesktopToolRunner(override val root: String) : ToolRunner {
                 ?: return
             for (child in children) {
                 if (matchCount >= maxMatches) return
+                if (ignore.ignored(relative(child), child.isDirectory)) continue
                 if (child.isDirectory) {
                     if (child.name !in skippedFolders) walk(child, depth + 1)
                 } else {
@@ -231,7 +240,9 @@ private class DesktopToolRunner(override val root: String) : ToolRunner {
             normalizedOriginal.substring(0, idx) + normalizedNew + normalizedOriginal.substring(idx + normalizedOld.length)
         }
         val finalContent = if (usesCrlf) updatedNormalized.replace("\n", "\r\n") else updatedNormalized
+        val tracked = track(file)
         file.writeText(finalContent)
+        if (tracked != null) noteEdit(tracked, finalContent)
         val replaced = if (replaceAll) count else 1
         ToolResult("Edited ${relative(file)} ($replaced replacement${if (replaced == 1) "" else "s"})")
     }
@@ -239,9 +250,62 @@ private class DesktopToolRunner(override val root: String) : ToolRunner {
     override suspend fun writeFile(path: String, content: String): ToolResult = withContext(Dispatchers.IO) {
         val file = resolve(path)
         if (file.isDirectory) return@withContext ToolResult("$path is a folder", true)
+        val tracked = track(file)
         file.parentFile?.mkdirs()
         file.writeText(content)
+        if (tracked != null) noteEdit(tracked, content)
         ToolResult("Wrote ${content.length} chars to ${relative(file)}")
+    }
+
+    /** Remembers what a file held before this turn touched it; null when it cannot be read back. */
+    private fun track(file: File): Tracked? {
+        val path = relative(file)
+        if (turnSnapshots.containsKey(path)) return Tracked(path, turnSnapshots[path])
+        if (!file.exists()) {
+            turnSnapshots[path] = null
+            return Tracked(path, null)
+        }
+        val before = runCatching { file.takeIf { it.isFile }?.readText() }.getOrNull() ?: return null
+        turnSnapshots[path] = before
+        return Tracked(path, before)
+    }
+
+    private fun noteEdit(tracked: Tracked, after: String) {
+        val delta = lineDelta(tracked.before.orEmpty(), after)
+        turnEdits.removeAll { it.path == tracked.path }
+        turnEdits += FileChange(
+            path = tracked.path,
+            added = delta.added,
+            removed = delta.removed,
+            created = tracked.before == null,
+        )
+    }
+
+    private data class Tracked(val path: String, val before: String?)
+
+    override fun beginTurn() {
+        turnSnapshots.clear()
+        turnEdits.clear()
+    }
+
+    override fun turnChanges(): List<FileChange> = turnEdits.sortedBy { it.path }
+
+    override suspend fun undoChanges(): List<FileChange> = withContext(Dispatchers.IO) {
+        val restored = turnEdits.toList()
+        turnSnapshots.entries.reversed().forEach { (path, before) ->
+            val file = runCatching { resolve(path) }.getOrNull() ?: return@forEach
+            runCatching {
+                if (before == null) {
+                    file.delete()
+                } else {
+                    file.parentFile?.mkdirs()
+                    file.writeText(before)
+                }
+            }
+        }
+        turnSnapshots.clear()
+        turnEdits.clear()
+        restored
     }
 
     override suspend fun runCommand(command: String): ToolResult = withContext(Dispatchers.IO) {

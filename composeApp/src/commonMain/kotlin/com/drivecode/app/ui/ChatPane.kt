@@ -70,6 +70,7 @@ import com.drivecode.app.resources.*
 import com.drivecode.app.platform.isTouchPlatform
 import com.drivecode.app.platform.readClipboardImage
 import com.drivecode.app.platform.rememberImagePicker
+import com.drivecode.app.tools.FileChange
 import com.drivecode.app.util.formatBytes
 import org.jetbrains.compose.resources.stringResource
 import com.drivecode.app.platform.supportsAgentTools
@@ -259,6 +260,11 @@ private fun BottomArea(
                 Spacer(Modifier.height(Spacing.sm))
             }
 
+            if (!state.isStreaming && state.lastTurnChanges.isNotEmpty()) {
+                TurnChangesBar(changes = state.lastTurnChanges, onUndo = controller::undoLastTurn)
+                Spacer(Modifier.height(Spacing.sm))
+            }
+
             Composer(state, controller, editing, onCancelEdit)
 
             Text(
@@ -270,6 +276,59 @@ private fun BottomArea(
                 style = MaterialTheme.typography.labelSmall,
                 color = TextSubtle,
                 modifier = Modifier.padding(top = Spacing.xs, start = Spacing.xs),
+            )
+        }
+    }
+}
+
+/** What the last turn changed, with the one action that matters after a bad edit. */
+@Composable
+private fun TurnChangesBar(changes: List<FileChange>, onUndo: () -> Unit) {
+    val added = changes.sumOf { it.added }
+    val removed = changes.sumOf { it.removed }
+    val title = if (changes.size == 1) {
+        stringResource(Res.string.chat_turn_changes_one, added, removed)
+    } else {
+        stringResource(Res.string.chat_turn_changes_many, changes.size, added, removed)
+    }
+    val files = changes.take(2).joinToString(" · ") { it.path } +
+        if (changes.size > 2) " …" else ""
+
+    Surface(
+        color = SurfaceRaised,
+        shape = RoundedCornerShape(Radius.sm),
+        border = BorderStroke(Stroke.hairline, Outline),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = files,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSubtle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(Spacing.sm))
+            CompactTextAction(
+                label = stringResource(Res.string.chat_undo_turn),
+                onClick = onUndo,
+                color = Accent,
+                style = MaterialTheme.typography.labelMedium,
+                minTouchWidth = TouchTokens.actionMinSize,
+                minTouchHeight = TouchTokens.actionMinSize,
+                visualPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xs),
             )
         }
     }

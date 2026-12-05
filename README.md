@@ -23,8 +23,17 @@ Settings → toggle "Agent tools" and pick a workspace folder. Available tools:
 - `list_files`, `search_files`, and line-numbered `read_file` run automatically.
 - `edit_file`, `write_file`, and `run_command` show a preview and wait for your approval in the chat (per call or for the rest of the turn).
 - Paths are jailed to the workspace folder, skipped folders and binary files are ignored, and commands time out after 180s with capped output.
+- `list_files` and `search_files` also skip what the project's `.gitignore` lists, so build output and vendored code stay out of the request.
 
 The loop stops after `maxSteps` (default 12, configurable 1–30 in Settings) tool turns. Android builds the chat only and shows "desktop only" where the tools would be.
+
+## Project instructions
+
+Settings → Project instructions (on by default) reads `AGENTS.md` from the root of the selected folder and appends it to the system prompt, so the rules live in the repo instead of in the settings field. The file is re-read at the start of every turn, so edits apply without restarting, and the context panel shows the file name and its line count. Files over 12 000 characters are cut before they are sent.
+
+## Undo a turn
+
+After a turn that wrote or edited files, a row above the composer lists what changed with added and removed line counts, and `undo` puts every file back, deleting the ones the turn created. The originals are held in memory for the latest turn only, so undo stays available until you send again, switch chat or close the app.
 
 ## Context
 
@@ -100,8 +109,8 @@ No database, no cloud sync. Deleting those folders resets the app.
 composeApp/src/commonMain/kotlin/com/drivecode/app/
   model/      conversation, message, settings types
   provider/   HTTP/SSE layer, OpenAI, Anthropic, Gemini adapters
-  chat/       ChatController: streaming, agent loop, approvals
-  tools/      tool specs and expect runner
+  chat/       ChatController: streaming, agent loop, approvals, project instructions
+  tools/      tool specs, expect runner, desktop runner and ignore rules
   storage/    Store interface and file store
   remote/     control protocol, desktop host, phone client
   ui/         App, ChatPane, RemotePane, RemoteConnect, Markdown, Settings, Theme

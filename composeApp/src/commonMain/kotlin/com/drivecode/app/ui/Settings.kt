@@ -269,6 +269,48 @@ fun SettingsPanel(
                     onChange = { draft = draft.copy(systemPrompt = it) },
                 )
 
+                Spacer(Modifier.height(Spacing.md))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(Res.string.settings_project_instructions),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = TextPrimary,
+                        )
+                        Text(
+                            text = stringResource(Res.string.settings_project_instructions_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMuted,
+                        )
+                        state.projectInstructions?.let { found ->
+                            Spacer(Modifier.height(Spacing.xxs))
+                            Text(
+                                text = stringResource(
+                                    Res.string.settings_project_instructions_found,
+                                    found.fileName,
+                                    found.lines,
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSubtle,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(Spacing.md))
+                    Switch(
+                        checked = draft.useProjectInstructions,
+                        enabled = supportsAgentTools,
+                        onCheckedChange = { draft = draft.copy(useProjectInstructions = it) },
+                        modifier = Modifier.scale(0.82f),
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = AccentInk,
+                            checkedTrackColor = Accent,
+                            uncheckedThumbColor = TextMuted,
+                            uncheckedTrackColor = SurfaceHover,
+                            uncheckedBorderColor = Outline,
+                        ),
+                    )
+                }
+
                 Spacer(Modifier.height(Spacing.xl))
                 HorizontalDivider(thickness = Stroke.hairline, color = OutlineSubtle)
                 Spacer(Modifier.height(Spacing.lg))

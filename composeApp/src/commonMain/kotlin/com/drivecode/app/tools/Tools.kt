@@ -15,6 +15,14 @@ import kotlinx.serialization.json.put
 
 data class ToolResult(val output: String, val isError: Boolean = false)
 
+/** A file the agent wrote or edited during the current turn. */
+data class FileChange(
+    val path: String,
+    val added: Int,
+    val removed: Int,
+    val created: Boolean,
+)
+
 /** Project-scoped file and shell access. Every path resolves inside [root]. */
 interface ToolRunner {
     val root: String
@@ -37,6 +45,15 @@ interface ToolRunner {
 
     suspend fun writeFile(path: String, content: String): ToolResult
     suspend fun runCommand(command: String): ToolResult
+
+    /** Begins a turn; every later write is remembered until the next call. */
+    fun beginTurn() {}
+
+    /** Files changed since [beginTurn], newest state first. */
+    fun turnChanges(): List<FileChange> = emptyList()
+
+    /** Puts every file changed since [beginTurn] back as it was. */
+    suspend fun undoChanges(): List<FileChange> = emptyList()
 }
 
 /** Returns null when the platform cannot give project access (Android). */

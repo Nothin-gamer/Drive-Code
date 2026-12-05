@@ -127,6 +127,8 @@ data class AppSettings(
     val gemini: Credential = Credential(baseUrl = "https://generativelanguage.googleapis.com/v1beta"),
     val anthropic: Credential = Credential(baseUrl = "https://api.anthropic.com"),
     val systemPrompt: String = DEFAULT_SYSTEM_PROMPT,
+    /** Adds the project's own AGENTS.md to the system prompt. */
+    val useProjectInstructions: Boolean = true,
     val agentEnabled: Boolean = true,
     val workspacePath: String = "",
     val recentWorkspaces: List<String> = emptyList(),

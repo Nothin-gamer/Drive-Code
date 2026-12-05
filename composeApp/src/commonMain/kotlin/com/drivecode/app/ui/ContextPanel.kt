@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.drivecode.app.chat.ContextInfo
+import com.drivecode.app.chat.ProjectInstructions
 import com.drivecode.app.chat.formatUsage
 import com.drivecode.app.chat.formatWindow
 import com.drivecode.app.resources.*
@@ -40,6 +41,7 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun ContextPanel(
     info: ContextInfo,
+    instructions: ProjectInstructions?,
     canCompact: Boolean,
     onCompact: () -> Unit,
     onRestore: () -> Unit,
@@ -181,6 +183,24 @@ fun ContextPanel(
                 label = stringResource(Res.string.context_latest),
                 value = info.lastCompaction.ifBlank { stringResource(Res.string.context_nothing_compacted) },
                 muted = true,
+            )
+
+            Spacer(Modifier.height(Spacing.lg))
+            HorizontalDivider(thickness = Stroke.hairline, color = OutlineSubtle)
+            Spacer(Modifier.height(Spacing.lg))
+
+            Text(
+                text = stringResource(Res.string.context_instructions),
+                style = sectionTitle,
+                color = TextPrimary,
+            )
+            Spacer(Modifier.height(Spacing.xs))
+            Text(
+                text = instructions?.let {
+                    stringResource(Res.string.context_instructions_found, it.fileName, it.lines)
+                } ?: stringResource(Res.string.context_instructions_none),
+                style = MaterialTheme.typography.bodySmall,
+                color = TextMuted,
             )
         }
     }

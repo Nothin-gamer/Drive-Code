@@ -25,6 +25,7 @@ import com.drivecode.app.remote.RemoteHostStatus
 import com.drivecode.app.remote.newPairCode
 import com.drivecode.app.storage.FileStore
 import com.drivecode.app.storage.Store
+import com.drivecode.app.tools.FileChange
 import com.drivecode.app.tools.ToolResult
 import com.drivecode.app.tools.ToolRunner
 import com.drivecode.app.tools.Tools
@@ -66,6 +67,10 @@ data class ChatUiState(
     val context: ContextInfo = ContextInfo(),
     val phoneControl: RemoteHostStatus = RemoteHostStatus(),
     val draftImages: List<ImageAttachment> = emptyList(),
+    /** Rules loaded from the project folder, shown in the context panel. */
+    val projectInstructions: ProjectInstructions? = null,
+    /** Files the most recent turn changed, still restorable in this session. */
+    val lastTurnChanges: List<FileChange> = emptyList(),
 )
 
 class ChatController(
@@ -82,6 +87,8 @@ class ChatController(
     private val phoneHost: RemoteHost by lazy { RemoteHost(this) }
     private var phoneConfig: Triple<Boolean, Int, String>? = null
     private var toolRunner: ToolRunner? = null
+    private var instructions: ProjectInstructions? = null
+    private var instructionsFor: String? = null
     private var job: Job? = null
     private var approval: CompletableDeferred<ApprovalDecision>? = null
     private var contextInfo: ContextInfo = ContextInfo()
@@ -93,13 +100,18 @@ class ChatController(
         measureContext()
         publish()
         applyPhoneControl()
+        scope.launch {
+            reloadInstructions(force = true)
+            measureContext()
+            publish()
+        }
     }
 
     fun newChat() {
         if (_state.value.isStreaming) return
         active = null
         measureContext()
-        _state.update { it.copy(error = null, status = "") }
+        _state.update { it.copy(error = null, status = "", lastTurnChanges = emptyList()) }
         publish()
     }
 
@@ -107,7 +119,7 @@ class ChatController(
         if (_state.value.isStreaming) return
         active = conversations.firstOrNull { it.id == id }
         measureContext()
-        _state.update { it.copy(error = null) }
+        _state.update { it.copy(error = null, lastTurnChanges = emptyList()) }
         publish()
     }
 
@@ -129,6 +141,7 @@ class ChatController(
         conversations.removeAll { it.id == id }
         if (active?.id == id) active = conversations.maxByOrNull { it.updatedAt }
         measureContext()
+        _state.update { it.copy(lastTurnChanges = emptyList()) }
         publish()
     }
 
@@ -140,6 +153,11 @@ class ChatController(
         measureContext()
         _state.update { it.copy(error = null) }
         publish()
+        scope.launch {
+            reloadInstructions(force = true)
+            measureContext()
+            publish()
+        }
     }
 
     fun setWorkspace(path: String) {
@@ -166,6 +184,24 @@ class ChatController(
         approval = null
         _state.update { it.copy(isStreaming = false, pendingApproval = null, status = "") }
         publish()
+    }
+
+    /** Puts back every file the last turn wrote, while this session still holds it. */
+    fun undoLastTurn() {
+        val runner = toolRunner ?: return
+        if (_state.value.isStreaming || _state.value.lastTurnChanges.isEmpty()) return
+        _state.update { it.copy(lastTurnChanges = emptyList()) }
+        scope.launch {
+            val restored = runner.undoChanges()
+            val conversation = active ?: return@launch
+            if (restored.isEmpty()) return@launch
+            val label = if (restored.size == 1) {
+                "Restored ${restored.first().path}."
+            } else {
+                "Restored ${restored.size} files from the last turn."
+            }
+            appendNotice(conversation, label)
+        }
     }
 
     fun send(raw: String, images: List<ImageAttachment> = emptyList()) {
@@ -296,7 +332,10 @@ class ChatController(
         replace(conversation)
         store.saveConversation(conversation)
 
-        _state.update { it.copy(error = null, isStreaming = true, status = "") }
+        toolRunner?.beginTurn()
+        _state.update {
+            it.copy(error = null, isStreaming = true, status = "", lastTurnChanges = emptyList())
+        }
         publish()
 
         job = scope.launch {
@@ -311,7 +350,15 @@ class ChatController(
                     it.copy(error = error.message?.take(800) ?: "Request failed")
                 }
             } finally {
-                _state.update { it.copy(isStreaming = false, pendingApproval = null, status = "") }
+                val changes = toolRunner?.turnChanges().orEmpty()
+                _state.update {
+                    it.copy(
+                        isStreaming = false,
+                        pendingApproval = null,
+                        status = "",
+                        lastTurnChanges = changes,
+                    )
+                }
                 approval = null
                 job = null
                 measureContext()
@@ -341,6 +388,8 @@ class ChatController(
 
     private suspend fun runAgent(start: Conversation) {
         var conversation = start
+        reloadInstructions(force = true)
+        val prompt = effectiveSystemPrompt()
         val provider = providerFor(settings)
         val runner = if (settings.agentEnabled) toolRunner else null
         val specs = if (runner != null) Tools.specs else emptyList()
@@ -371,7 +420,7 @@ class ChatController(
                 .dropLast(1)
                 .filter { it.content.isNotBlank() || it.images.isNotEmpty() || it.toolCalls.isNotEmpty() }
 
-            val plan = ContextWindow.build(history, settings.systemPrompt, resolvedLimit())
+            val plan = ContextWindow.build(history, prompt, resolvedLimit())
             if (!trimmedThisRun && (plan.info.stubbed > 0 || plan.info.dropped > 0)) {
                 trimmedThisRun = true
                 conversation = conversation.copy(
@@ -398,7 +447,7 @@ class ChatController(
             provider.stream(
                 LlmRequest(
                     messages = plan.messages,
-                    systemPrompt = settings.systemPrompt,
+                    systemPrompt = prompt,
                     tools = specs,
                 )
             ).collect { event ->
@@ -601,6 +650,22 @@ class ChatController(
         toolRunner = if (settings.agentEnabled) createToolRunner(settings.workspacePath) else null
     }
 
+    /** Loads the project's own rules; re-read each turn so edits are picked up. */
+    private suspend fun reloadInstructions(force: Boolean) {
+        val workspace = settings.workspacePath.trim()
+        if (!settings.useProjectInstructions || workspace.isBlank()) {
+            instructions = null
+            instructionsFor = workspace
+            return
+        }
+        if (!force && workspace == instructionsFor && instructions != null) return
+        instructions = readProjectInstructions(workspace)
+        instructionsFor = workspace
+    }
+
+    private fun effectiveSystemPrompt(): String =
+        composeSystemPrompt(settings.systemPrompt, instructions)
+
     private fun compactionSummary(info: ContextInfo): String {
         val parts = mutableListOf<String>()
         if (info.stubbed > 0) {
@@ -626,7 +691,7 @@ class ChatController(
         val archived = conversation?.compactedMessages?.coerceIn(0, messages.size) ?: 0
         val plan = ContextWindow.build(
             messages = messages.drop(archived),
-            systemPrompt = settings.systemPrompt,
+            systemPrompt = effectiveSystemPrompt(),
             limit = resolvedLimit(),
         )
         val lastInput = conversation?.lastInputTokens ?: 0
@@ -657,7 +722,7 @@ class ChatController(
 
         // Leave at most half the window for the model, so the action frees room.
         val target = (resolvedLimit() * COMPACT_TARGET_SHARE).toInt().coerceAtLeast(2_000)
-        val plan = ContextWindow.build(remaining, settings.systemPrompt, target)
+        val plan = ContextWindow.build(remaining, effectiveSystemPrompt(), target)
         val archivedNow = remaining.size - plan.messages.size
 
         val updated = if (archivedNow <= 0) {
@@ -742,6 +807,7 @@ class ChatController(
                 messages = conversation?.messages.orEmpty(),
                 toolsAvailable = toolRunner != null,
                 context = contextInfo,
+                projectInstructions = instructions,
             )
         }
     }
