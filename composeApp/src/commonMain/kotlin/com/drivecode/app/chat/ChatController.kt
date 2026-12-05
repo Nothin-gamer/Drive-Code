@@ -37,11 +37,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 
 data class PendingApproval(
     val call: ToolCall,
@@ -564,6 +566,14 @@ class ChatController(
                     )
                     continue
                 }
+                // Routing a task to files needs the folder listing but no approval.
+                if (call.name == Tools.FIND_FILES) {
+                    _state.update { it.copy(status = "Finding files ...") }
+                    val found = findFiles(runner, call)
+                    _state.update { it.copy(status = "") }
+                    conversation = appendTool(conversation, call, found)
+                    continue
+                }
                 if (Tools.requiresApproval(call.name) && !turnAutoApproved) {
                     val decision = awaitApproval(call)
                     if (!decision.approved) {
@@ -588,6 +598,87 @@ class ChatController(
             conversation,
             "Stopped after $maxSteps steps without a final answer. Send a follow-up to continue.",
         )
+    }
+
+    /**
+     * A single helper request that names the files worth reading for a task. Costs one
+     * provider call; when that call is unusable the closest name matches are returned
+     * instead, so the tool never leaves the agent with nothing.
+     */
+    private suspend fun findFiles(runner: ToolRunner, call: ToolCall): ToolResult {
+        val query = Tools.argument(call, "query")?.trim().orEmpty()
+        if (query.isEmpty()) return ToolResult("Missing query argument.", true)
+
+        val paths = runner.projectFiles(FIND_FILES_SCAN)
+        if (paths.isEmpty()) return ToolResult("No files to search in this folder.", true)
+
+        val terms = query.lowercase()
+            .split(Regex("[^\\p{L}\\p{N}_]+"))
+            .filter { it.length > 2 }
+            .distinct()
+        val ranked = paths
+            .map { path -> path to nameScore(path, terms) }
+            .sortedByDescending { it.second }
+            .map { it.first }
+        val candidates = ranked.take(FIND_FILES_PROMPT_MAX)
+
+        val request = LlmRequest(
+            messages = listOf(
+                ChatMessage(
+                    id = "find-files",
+                    role = Role.USER,
+                    content = "Task: $query\n\nProject files:\n" + candidates.joinToString("\n"),
+                )
+            ),
+            systemPrompt = FIND_FILES_PROMPT,
+        )
+
+        val answer = StringBuilder()
+        val failure = try {
+            withTimeout(FIND_FILES_TIMEOUT_MS) {
+                providerFor(settings).stream(request).collect { event ->
+                    if (event is LlmEvent.Text) answer.append(event.delta)
+                }
+            }
+            null
+        } catch (timeout: TimeoutCancellationException) {
+            "the helper timed out"
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            error.message?.take(160) ?: "the helper failed"
+        }
+
+        val known = candidates.toSet()
+        val picked = answer.toString()
+            .lines()
+            .map { it.trim().trim('`', '*', '-', '"', ' ') }
+            .filter { it in known }
+            .distinct()
+            .take(FIND_FILES_RESULTS)
+
+        if (picked.isNotEmpty()) {
+            return ToolResult("Most relevant files:\n" + picked.joinToString("\n"))
+        }
+
+        val reason = failure ?: "the helper named no files"
+        return ToolResult(
+            "Could not rank by meaning ($reason). Closest names:\n" +
+                ranked.take(FIND_FILES_RESULTS).joinToString("\n"),
+        )
+    }
+
+    /** Name matches count for more than matches deeper in the path. */
+    private fun nameScore(path: String, terms: List<String>): Int {
+        val lower = path.lowercase()
+        val name = lower.substringAfterLast('/')
+        return terms.sumOf { term ->
+            when {
+                name.contains(term) -> 3
+                lower.contains(term) -> 1
+                else -> 0
+            }
+        }
     }
 
     /** Stores the plan the agent just sent and echoes a one-line confirmation. */
@@ -860,3 +951,13 @@ private fun AppSettings.normalizedPhoneSettings(): AppSettings {
 
 /** Share of the window a manual compact leaves for the thread. */
 private const val COMPACT_TARGET_SHARE = 0.5
+
+/** Files walked when narrowing a search, and how many of them the helper sees. */
+private const val FIND_FILES_SCAN = 1200
+private const val FIND_FILES_PROMPT_MAX = 160
+private const val FIND_FILES_RESULTS = 8
+private const val FIND_FILES_TIMEOUT_MS = 45_000L
+
+private val FIND_FILES_PROMPT = """
+You pick the files a coding agent should read for a task. Answer with one project path per line, most useful first, at most 8, copied exactly from the list you were given. No prose, no code fences, no numbering.
+""".trimIndent()

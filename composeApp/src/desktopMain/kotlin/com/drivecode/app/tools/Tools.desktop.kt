@@ -257,6 +257,27 @@ private class DesktopToolRunner(override val root: String) : ToolRunner {
         }
     }
 
+    override suspend fun projectFiles(limit: Int): List<String> = withContext(Dispatchers.IO) {
+        val found = mutableListOf<String>()
+        val queue = ArrayDeque<File>()
+        queue.addLast(rootDir)
+
+        while (queue.isNotEmpty() && found.size < limit) {
+            val directory = queue.removeFirst()
+            val children = directory.listFiles() ?: continue
+            for (child in children.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))) {
+                if (found.size >= limit) break
+                if (ignore.ignored(relative(child), child.isDirectory)) continue
+                if (child.isDirectory) {
+                    if (child.name !in skippedFolders) queue.addLast(child)
+                } else if (child.extension.lowercase() !in binaryExtensions) {
+                    found += relative(child)
+                }
+            }
+        }
+        found
+    }
+
     override suspend fun readFile(
         path: String,
         startLine: Int?,

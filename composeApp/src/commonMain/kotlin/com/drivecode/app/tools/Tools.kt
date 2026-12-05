@@ -49,6 +49,9 @@ interface ToolRunner {
 
     suspend fun globFiles(pattern: String, path: String = "."): ToolResult
 
+    /** Project-relative file paths, used to narrow a search before reading anything. */
+    suspend fun projectFiles(limit: Int): List<String> = emptyList()
+
     suspend fun readFile(path: String, startLine: Int? = null, endLine: Int? = null): ToolResult
     suspend fun editFile(
         path: String,
@@ -91,6 +94,7 @@ object Tools {
     const val WRITE_TODOS = "write_todos"
     const val APPLY_PATCH = "apply_patch"
     const val READ_URL = "read_url"
+    const val FIND_FILES = "find_files"
 
     /** One call can name a handful of files; more would flood the window. */
     private const val MAX_READ_FILES = 8
@@ -322,6 +326,21 @@ object Tools {
             ),
         ),
         ToolSpec(
+            name = FIND_FILES,
+            description = "Ask a helper model which files are worth reading for a task, when the file names are not obvious. " +
+                "Returns project paths, most relevant first, so a follow-up read_file or read_files call stays small. " +
+                "Costs one extra provider request.",
+            parameters = schema(
+                required = listOf("query"),
+                properties = buildJsonObject {
+                    put("query", buildJsonObject {
+                        put("type", "string")
+                        put("description", "What you are looking for, for example: where the chat screen reads its state")
+                    })
+                },
+            ),
+        ),
+        ToolSpec(
             name = READ_URL,
             description = "Open a public http(s) page and return it as plain text, for documentation or error pages the user points at. " +
                 "Local and private addresses are refused. Needs user approval.",
@@ -417,6 +436,8 @@ object Tools {
                 val done = items.count { it.isDone }
                 "Plan $done/${items.size}"
             }
+
+            FIND_FILES -> "Find files for \"${args.string("query")?.take(40) ?: "?"}\""
 
             READ_URL -> {
                 val url = args.string("url").orEmpty()
@@ -554,6 +575,9 @@ object Tools {
             ToolResult("${call.name} failed: ${error.message ?: error::class.simpleName}", true)
         }
     }
+
+    /** One string argument, for tools the chat loop runs itself. */
+    fun argument(call: ToolCall, key: String): String? = argsOf(call).string(key)
 
     /**
      * The plan carried by a write_todos call. Tolerates a bare list of strings and
