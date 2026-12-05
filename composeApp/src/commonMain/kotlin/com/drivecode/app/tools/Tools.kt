@@ -96,6 +96,7 @@ object Tools {
     const val READ_URL = "read_url"
     const val FIND_FILES = "find_files"
     const val SPAWN_AGENT = "spawn_agent"
+    const val ASK_USER = "ask_user"
 
     /** One call can name a handful of files; more would flood the window. */
     private const val MAX_READ_FILES = 8
@@ -104,6 +105,10 @@ object Tools {
     /** A plan longer than this is noise; it is clipped, not refused. */
     const val MAX_TODOS = 12
     private const val MAX_TODO_CHARS = 160
+
+    /** A question card holds a few short choices, not a menu. */
+    private const val MAX_OPTIONS = 4
+    private const val MAX_OPTION_CHARS = 60
 
     private fun schema(required: List<String>, properties: JsonObject): JsonObject = buildJsonObject {
         put("type", "object")
@@ -375,6 +380,28 @@ object Tools {
             ),
         ),
         ToolSpec(
+            name = ASK_USER,
+            description = "Ask the user one question and wait for the answer. Use it only when the next step " +
+                "needs a choice you cannot infer: which of two files to change, which approach to take, or a value " +
+                "only the user knows. Offer two to four short options when the answer is likely one of them; the " +
+                "turn pauses until the user answers, skips, or stops. For a question that does not block your work, " +
+                "just write it in your reply instead.",
+            parameters = schema(
+                required = listOf("question"),
+                properties = buildJsonObject {
+                    put("question", buildJsonObject {
+                        put("type", "string")
+                        put("description", "One clear question, ending with a question mark.")
+                    })
+                    put("options", buildJsonObject {
+                        put("type", "array")
+                        put("items", buildJsonObject { put("type", "string") })
+                        put("description", "Optional short answers the user can tap, at most four.")
+                    })
+                },
+            ),
+        ),
+        ToolSpec(
             name = APPLY_PATCH,
             description = "Change several files or several places in one file with a single patch. Needs user approval once. " +
                 "Format: lines of *** Begin Patch, then *** Update File: path with @@ hunks, *** Add File: path, or " +
@@ -478,6 +505,8 @@ object Tools {
             }
 
             SPAWN_AGENT -> "Ask a helper: \"${args.string("task")?.take(48) ?: "?"}\""
+
+            ASK_USER -> "Ask: \"${args.string("question")?.take(48) ?: "?"}\""
 
             APPLY_PATCH -> {
                 val parsed = parsePatch(args.string("patch").orEmpty())
@@ -606,6 +635,8 @@ object Tools {
                     true,
                 )
 
+                ASK_USER -> ToolResult("ask_user runs in the chat loop, not here.", true)
+
                 else -> ToolResult("Unknown tool: ${call.name}", true)
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -617,6 +648,18 @@ object Tools {
 
     /** One string argument, for tools the chat loop runs itself. */
     fun argument(call: ToolCall, key: String): String? = argsOf(call).string(key)
+
+    /** Short answers attached to an ask_user call, clipped so the card stays small. */
+    fun askUserOptions(call: ToolCall): List<String> =
+        argsOf(call).stringList("options")
+            .map { it.replace(Regex("\\s+"), " ").trim() }
+            .filter { it.isNotEmpty() }
+            .map {
+                if (it.length <= MAX_OPTION_CHARS) it
+                else it.take(MAX_OPTION_CHARS).trimEnd() + "..."
+            }
+            .distinct()
+            .take(MAX_OPTIONS)
 
     /**
      * The plan carried by a write_todos call. Tolerates a bare list of strings and

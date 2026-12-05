@@ -125,6 +125,9 @@ class RemoteClient {
         enqueue(RemoteCommand(RemoteCommand.APPROVAL, approved = approved, approveTurn = approveTurn))
     }
 
+    /** Empty text skips the question. */
+    fun answer(text: String) = enqueue(RemoteCommand(RemoteCommand.ANSWER, text = text))
+
     private fun List<ImageAttachment>.toRemoteImages(): List<RemoteImage> = map { image ->
         RemoteImage(mimeType = image.mimeType, base64 = image.base64, name = image.name)
     }

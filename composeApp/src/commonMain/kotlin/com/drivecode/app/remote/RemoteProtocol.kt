@@ -38,6 +38,14 @@ data class RemoteApproval(
     val preview: String = "",
 )
 
+/** A question the desktop agent is waiting on; the phone can answer or skip it. */
+@Serializable
+data class RemoteQuestion(
+    val callId: String,
+    val question: String,
+    val options: List<String> = emptyList(),
+)
+
 /** An image picked on the phone and sent once with a prompt. */
 @Serializable
 data class RemoteImage(
@@ -62,6 +70,7 @@ data class RemoteSnapshot(
     val messages: List<RemoteMessage> = emptyList(),
     val chats: List<RemoteChat> = emptyList(),
     val approval: RemoteApproval? = null,
+    val question: RemoteQuestion? = null,
     val contextLimit: Int = 0,
     val contextUsed: Int = 0,
     val contextReserve: Int = 0,
@@ -95,6 +104,7 @@ data class RemoteCommand(
         const val EDIT = "edit"
         const val STOP = "stop"
         const val APPROVAL = "approval"
+        const val ANSWER = "answer"
         const val NEW_CHAT = "new_chat"
         const val SELECT = "select"
         const val REGENERATE = "regenerate"
@@ -138,6 +148,9 @@ fun ChatUiState.toRemoteSnapshot(host: String): RemoteSnapshot {
         chats = conversations.take(40).map { RemoteChat(it.id, it.title, it.updatedAt) },
         approval = pendingApproval?.let {
             RemoteApproval(it.call.id, it.title, it.detail, it.preview)
+        },
+        question = pendingQuestion?.let {
+            RemoteQuestion(it.call.id, it.question, it.options)
         },
         contextLimit = context.limit,
         contextUsed = context.used,

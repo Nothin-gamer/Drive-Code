@@ -63,6 +63,13 @@ data class QueuedPrompt(
     val images: List<ImageAttachment> = emptyList(),
 )
 
+/** A question the agent asked mid-turn, waiting for the user's answer. */
+data class PendingQuestion(
+    val call: ToolCall,
+    val question: String,
+    val options: List<String> = emptyList(),
+)
+
 data class ChatUiState(
     val settings: AppSettings = AppSettings(),
     val conversations: List<Conversation> = emptyList(),
@@ -88,6 +95,8 @@ data class ChatUiState(
     val todos: List<TodoItem> = emptyList(),
     /** Follow-up typed mid-turn, waiting for the current turn to finish. */
     val queued: QueuedPrompt? = null,
+    /** Question the agent asked and this turn is waiting on. */
+    val pendingQuestion: PendingQuestion? = null,
 )
 
 class ChatController(
@@ -112,6 +121,7 @@ class ChatController(
     private var skillsFor: String? = null
     private var job: Job? = null
     private var approval: CompletableDeferred<ApprovalDecision>? = null
+    private var answer: CompletableDeferred<String?>? = null
     private var contextInfo: ContextInfo = ContextInfo()
 
     init {
@@ -204,12 +214,32 @@ class ChatController(
         approval = null
     }
 
+    /** Answers the question the agent is waiting on. */
+    fun answerQuestion(text: String) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        val pending = answer ?: return
+        answer = null
+        pending.complete(clean)
+    }
+
+    /** Lets the agent continue with its own assumption instead of answering. */
+    fun skipQuestion() {
+        val pending = answer ?: return
+        answer = null
+        pending.complete(null)
+    }
+
     fun stop() {
         job?.cancel()
         job = null
         approval?.complete(ApprovalDecision(false))
         approval = null
-        _state.update { it.copy(isStreaming = false, pendingApproval = null, status = "") }
+        answer?.complete(null)
+        answer = null
+        _state.update {
+            it.copy(isStreaming = false, pendingApproval = null, pendingQuestion = null, status = "")
+        }
         publish()
     }
 
@@ -418,11 +448,13 @@ class ChatController(
                     it.copy(
                         isStreaming = false,
                         pendingApproval = null,
+                        pendingQuestion = null,
                         status = "",
                         lastTurnChanges = changes,
                     )
                 }
                 approval = null
+                answer = null
                 job = null
                 measureContext()
                 publish()
@@ -652,6 +684,29 @@ class ChatController(
                     conversation = appendTool(conversation, call, found)
                     continue
                 }
+                // A question stops the turn until the user answers, skips or stops.
+                if (call.name == Tools.ASK_USER) {
+                    val asked = askUserQuestion(call)
+                    if (asked == null) {
+                        conversation = appendTool(
+                            conversation,
+                            call,
+                            ToolResult("Missing question argument.", true),
+                        )
+                        continue
+                    }
+                    val reply = awaitAnswer(asked)
+                    val result = if (reply == null) {
+                        ToolResult(
+                            "The user skipped the question. Continue with your best assumption " +
+                                "and say what you assumed."
+                        )
+                    } else {
+                        ToolResult("The user answered: $reply")
+                    }
+                    conversation = appendTool(conversation, call, result)
+                    continue
+                }
                 if (Tools.requiresApproval(call.name) && !turnAutoApproved) {
                     val decision = awaitApproval(call)
                     if (!decision.approved) {
@@ -804,6 +859,36 @@ class ChatController(
         } finally {
             approval = null
             _state.update { it.copy(pendingApproval = null) }
+        }
+    }
+
+    /** The question an ask_user call carries, clipped so the card stays readable. */
+    private fun askUserQuestion(call: ToolCall): PendingQuestion? {
+        val question = Tools.argument(call, "question")
+            ?.replace(Regex("\\s+"), " ")
+            ?.trim()
+            .orEmpty()
+        if (question.isEmpty()) return null
+        return PendingQuestion(
+            call = call,
+            question = if (question.length <= QUESTION_CHARS) question
+            else question.take(QUESTION_CHARS).trimEnd() + "...",
+            options = Tools.askUserOptions(call),
+        )
+    }
+
+    /** Shows the question card and suspends this turn until it is answered. */
+    private suspend fun awaitAnswer(question: PendingQuestion): String? {
+        val deferred = CompletableDeferred<String?>()
+        answer = deferred
+        _state.update { it.copy(pendingQuestion = question, status = "") }
+        publish()
+        return try {
+            deferred.await()
+        } finally {
+            answer = null
+            _state.update { it.copy(pendingQuestion = null) }
+            publish()
         }
     }
 
@@ -1047,6 +1132,9 @@ private fun AppSettings.normalizedPhoneSettings(): AppSettings {
 private const val COMPACT_TARGET_SHARE = 0.5
 
 /** Files walked when narrowing a search, and how many of them the helper sees. */
+/** A question card holds one paragraph, not an essay. */
+private const val QUESTION_CHARS = 500
+
 private const val FIND_FILES_SCAN = 1200
 private const val FIND_FILES_PROMPT_MAX = 160
 private const val FIND_FILES_RESULTS = 8

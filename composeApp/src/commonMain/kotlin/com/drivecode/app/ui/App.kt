@@ -191,6 +191,7 @@ fun DriveCodeApp(controller: ChatController = remember { ChatController() }) {
                                 onApprove = { approved, approveTurn ->
                                     remote.resolveApproval(approved, approveTurn)
                                 },
+                                onAnswer = remote::answer,
                                 onDismissError = remote::dismissError,
                                 modifier = Modifier.weight(1f).fillMaxWidth(),
                             )

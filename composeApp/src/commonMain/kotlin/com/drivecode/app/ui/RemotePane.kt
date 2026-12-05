@@ -66,6 +66,7 @@ import com.drivecode.app.platform.isTouchPlatform
 import com.drivecode.app.platform.readClipboardImage
 import com.drivecode.app.platform.rememberImagePicker
 import com.drivecode.app.remote.RemoteApproval
+import com.drivecode.app.remote.RemoteQuestion
 import com.drivecode.app.remote.RemoteMessage
 import com.drivecode.app.util.formatBytes
 import org.jetbrains.compose.resources.stringResource
@@ -85,6 +86,7 @@ fun RemotePane(
     onStop: () -> Unit,
     onRegenerate: () -> Unit,
     onApprove: (approved: Boolean, approveTurn: Boolean) -> Unit,
+    onAnswer: (String) -> Unit,
     onDismissError: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -238,6 +240,11 @@ fun RemotePane(
 
                 snapshot.approval?.let { approval ->
                     RemoteApprovalCard(approval, onApprove)
+                    Spacer(Modifier.height(Spacing.sm))
+                }
+
+                snapshot.question?.let { question ->
+                    RemoteQuestionCard(question, onAnswer)
                     Spacer(Modifier.height(Spacing.sm))
                 }
 
@@ -696,6 +703,94 @@ private fun RemoteToolCard(message: RemoteMessage) {
                     color = if (message.isError) Danger.copy(alpha = 0.9f) else TextMuted,
                     maxLines = if (expanded) 200 else 1,
                     overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RemoteQuestionCard(
+    question: RemoteQuestion,
+    onAnswer: (String) -> Unit,
+) {
+    var reply by remember(question.callId) { mutableStateOf("") }
+    val submit = { if (reply.isNotBlank()) onAnswer(reply) }
+    Surface(
+        color = SurfaceRaised,
+        shape = RoundedCornerShape(Radius.md),
+        border = BorderStroke(Stroke.hairline, Accent.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Spacing.lg, vertical = Spacing.md)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(Res.string.chat_question_label).uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Accent,
+                    modifier = Modifier.weight(1f),
+                )
+                PillButton(
+                    label = stringResource(Res.string.chat_skip),
+                    onClick = { onAnswer("") },
+                )
+            }
+            Spacer(Modifier.height(Spacing.xs))
+            Text(
+                text = question.question,
+                style = MaterialTheme.typography.bodyLarge,
+                color = TextPrimary,
+            )
+            if (question.options.isNotEmpty()) {
+                Spacer(Modifier.height(Spacing.sm))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                ) {
+                    question.options.forEach { option ->
+                        PillButton(label = option, onClick = { onAnswer(option) })
+                    }
+                }
+            }
+            Spacer(Modifier.height(Spacing.sm))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val shape = RoundedCornerShape(Radius.sm)
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .clip(shape)
+                        .background(CodeBg)
+                        .border(Stroke.hairline, OutlineSubtle, shape)
+                        .padding(horizontal = Spacing.md, vertical = Spacing.sm)
+                ) {
+                    if (reply.isEmpty()) {
+                        Text(
+                            text = stringResource(Res.string.chat_question_placeholder),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = TextSubtle,
+                        )
+                    }
+                    BasicTextField(
+                        value = reply,
+                        onValueChange = { reply = it },
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = TextPrimary),
+                        cursorBrush = SolidColor(Accent),
+                        maxLines = 4,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Spacer(Modifier.width(Spacing.sm))
+                PillButton(
+                    label = stringResource(Res.string.chat_answer),
+                    onClick = submit,
+                    primary = true,
+                    enabled = reply.isNotBlank(),
                 )
             }
         }

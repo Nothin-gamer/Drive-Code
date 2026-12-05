@@ -129,6 +129,11 @@ actual class RemoteHost actual constructor(private val controller: ChatControlle
             RemoteCommand.SELECT -> if (command.id.isNotBlank()) controller.selectConversation(command.id)
             RemoteCommand.REGENERATE -> controller.regenerate()
             RemoteCommand.APPROVAL -> controller.resolveApproval(command.approved, command.approveTurn)
+            RemoteCommand.ANSWER -> if (command.text.isBlank()) {
+                controller.skipQuestion()
+            } else {
+                controller.answerQuestion(command.text)
+            }
             RemoteCommand.DISMISS -> controller.dismissError()
             RemoteCommand.COMPACT -> controller.compactThread()
             RemoteCommand.RESTORE -> controller.restoreCompacted()
