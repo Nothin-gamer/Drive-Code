@@ -125,6 +125,7 @@ actual class RemoteHost actual constructor(private val controller: ChatControlle
             RemoteCommand.SEND -> controller.send(command.text, command.attachments())
             RemoteCommand.EDIT -> controller.editAndResend(command.id, command.text, command.attachments())
             RemoteCommand.STOP -> controller.stop()
+            RemoteCommand.PLAN -> controller.togglePlanMode()
             RemoteCommand.NEW_CHAT -> controller.newChat()
             RemoteCommand.SELECT -> if (command.id.isNotBlank()) controller.selectConversation(command.id)
             RemoteCommand.REGENERATE -> controller.regenerate()

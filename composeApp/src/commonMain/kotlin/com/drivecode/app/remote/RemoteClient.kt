@@ -109,6 +109,8 @@ class RemoteClient {
 
     fun stop() = enqueue(RemoteCommand(RemoteCommand.STOP))
 
+    fun togglePlan() = enqueue(RemoteCommand(RemoteCommand.PLAN))
+
     fun newChat() = enqueue(RemoteCommand(RemoteCommand.NEW_CHAT))
 
     fun select(id: String) = enqueue(RemoteCommand(RemoteCommand.SELECT, id = id))

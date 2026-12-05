@@ -102,6 +102,8 @@ data class ChatUiState(
     val pendingQuestion: PendingQuestion? = null,
     /** The command card is open above the composer. */
     val showCommands: Boolean = false,
+    /** Reads only this session: no edits, patches or commands. */
+    val planMode: Boolean = false,
 )
 
 class ChatController(
@@ -383,6 +385,8 @@ class ChatController(
 
             SlashCommands.STOP -> stop()
 
+            SlashCommands.PLAN -> togglePlanMode()
+
             SlashCommands.RENAME -> {
                 val conversation = active
                 when {
@@ -394,6 +398,17 @@ class ChatController(
         }
         publish()
         return true
+    }
+
+    /** Turns the read-only plan mode on or off for this session. */
+    fun togglePlanMode() {
+        if (_state.value.isStreaming) {
+            commandNotice("Stop the running turn before changing plan mode.")
+            return
+        }
+        val next = !_state.value.planMode
+        _state.update { it.copy(planMode = next, showCommands = false) }
+        publish()
     }
 
     /** Command feedback lands in the chat when there is one, otherwise on the status line. */
@@ -607,10 +622,16 @@ class ChatController(
         var conversation = start
         reloadInstructions(force = true)
         reloadSkills(force = true)
-        val prompt = effectiveSystemPrompt()
+        val planMode = _state.value.planMode
+        val basePrompt = effectiveSystemPrompt()
+        val prompt = if (planMode) basePrompt + "\n\n" + PLAN_MODE_PROMPT else basePrompt
         val provider = providerFor(settings)
         val runner = if (settings.agentEnabled) toolRunner else null
-        val specs = if (runner != null) Tools.specs else emptyList()
+        val specs = when {
+            runner == null -> emptyList()
+            planMode -> Tools.specs.filterNot { it.name in Tools.changeNames }
+            else -> Tools.specs
+        }
         val maxSteps = settings.maxSteps.coerceIn(1, 30)
         var turnAutoApproved = false
         var trimmedThisRun = false
@@ -821,6 +842,16 @@ class ChatController(
                     conversation = appendTool(conversation, call, result)
                     continue
                 }
+                // Plan mode never changes the folder, even if a model ignores the tool list.
+                if (planMode && call.name in Tools.changeNames) {
+                    conversation = appendTool(
+                        conversation,
+                        call,
+                        ToolResult("Plan mode is on, so nothing was changed. Describe the change instead.", true),
+                    )
+                    continue
+                }
+
                 val alreadyAllowed = call.name == Tools.RUN_COMMAND && isAllowedCommand(call)
                 if (Tools.requiresApproval(call.name) && !turnAutoApproved && !alreadyAllowed) {
                     val decision = awaitApproval(call)
@@ -1254,6 +1285,11 @@ private const val QUESTION_CHARS = 500
 
 /** Remembered commands are a short list, not a history. */
 private const val MAX_ALLOWED_COMMANDS = 20
+
+/** Appended to the system prompt while plan mode is on. */
+private val PLAN_MODE_PROMPT = """
+Plan mode is on. Read, search and explain only: do not edit or write files, apply patches, or run commands. Propose the change step by step and wait for the user to turn plan mode off.
+""".trimIndent()
 
 private const val FIND_FILES_SCAN = 1200
 private const val FIND_FILES_PROMPT_MAX = 160

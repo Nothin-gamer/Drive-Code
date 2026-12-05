@@ -434,6 +434,9 @@ object Tools {
 
     val readOnlySpecs: List<ToolSpec> = specs.filter { it.name in readOnlyNames }
 
+    /** Tools that change the folder or run something; plan mode leaves them out. */
+    val changeNames: Set<String> = linkedSetOf(EDIT_FILE, WRITE_FILE, APPLY_PATCH, RUN_COMMAND)
+
     fun requiresApproval(name: String): Boolean =
         name == WRITE_FILE || name == EDIT_FILE || name == RUN_COMMAND ||
             name == APPLY_PATCH || name == READ_URL

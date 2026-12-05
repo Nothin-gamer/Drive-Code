@@ -12,6 +12,7 @@ object SlashCommands {
     const val UNDO = "/undo"
     const val REGENERATE = "/regenerate"
     const val STOP = "/stop"
+    const val PLAN = "/plan"
     const val RENAME = "/rename"
 
     /** Order shown in the command card. */
@@ -23,6 +24,7 @@ object SlashCommands {
         UNDO,
         REGENERATE,
         STOP,
+        PLAN,
         RENAME,
     )
 

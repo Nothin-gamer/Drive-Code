@@ -72,6 +72,7 @@ data class RemoteSnapshot(
     val chats: List<RemoteChat> = emptyList(),
     val approval: RemoteApproval? = null,
     val question: RemoteQuestion? = null,
+    val planMode: Boolean = false,
     val contextLimit: Int = 0,
     val contextUsed: Int = 0,
     val contextReserve: Int = 0,
@@ -105,6 +106,7 @@ data class RemoteCommand(
         const val SEND = "send"
         const val EDIT = "edit"
         const val STOP = "stop"
+        const val PLAN = "plan"
         const val APPROVAL = "approval"
         const val ANSWER = "answer"
         const val NEW_CHAT = "new_chat"
@@ -154,6 +156,7 @@ fun ChatUiState.toRemoteSnapshot(host: String): RemoteSnapshot {
         question = pendingQuestion?.let {
             RemoteQuestion(it.call.id, it.question, it.options)
         },
+        planMode = planMode,
         contextLimit = context.limit,
         contextUsed = context.used,
         contextReserve = context.reserve,

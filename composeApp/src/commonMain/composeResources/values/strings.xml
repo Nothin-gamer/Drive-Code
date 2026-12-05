@@ -56,6 +56,8 @@
     <string name="chat_approve_turn">approve turn</string>
     <string name="chat_approve_always">always allow</string>
     <string name="chat_commands_title">commands</string>
+    <string name="chat_plan_mode">plan mode · reads only, no edits or commands</string>
+    <string name="chat_plan_mode_off">turn off</string>
     <string name="chat_command_help">list these commands</string>
     <string name="chat_command_new">start a new chat</string>
     <string name="chat_command_compact">archive older messages now</string>
@@ -63,6 +65,7 @@
     <string name="chat_command_undo">put back the files the last turn changed</string>
     <string name="chat_command_regenerate">answer the last prompt again</string>
     <string name="chat_command_stop">stop the running turn</string>
+    <string name="chat_command_plan">read-only turn: no edits or commands</string>
     <string name="chat_command_rename">rename this chat: /rename name</string>
     <string name="chat_question_label">question</string>
     <string name="chat_question_placeholder">Your answer...</string>

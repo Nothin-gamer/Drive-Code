@@ -87,6 +87,7 @@ fun RemotePane(
     onRegenerate: () -> Unit,
     onApprove: (approved: Boolean, approveTurn: Boolean, remember: Boolean) -> Unit,
     onAnswer: (String) -> Unit,
+    onTogglePlan: () -> Unit,
     onDismissError: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -245,6 +246,11 @@ fun RemotePane(
 
                 snapshot.question?.let { question ->
                     RemoteQuestionCard(question, onAnswer)
+                    Spacer(Modifier.height(Spacing.sm))
+                }
+
+                if (snapshot.planMode) {
+                    PlanModeBar(onTurnOff = onTogglePlan)
                     Spacer(Modifier.height(Spacing.sm))
                 }
 

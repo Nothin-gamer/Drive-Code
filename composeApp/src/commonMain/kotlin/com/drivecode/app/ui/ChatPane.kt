@@ -289,6 +289,11 @@ private fun BottomArea(
                 Spacer(Modifier.height(Spacing.sm))
             }
 
+            if (state.planMode) {
+                PlanModeBar(onTurnOff = { controller.runCommand(SlashCommands.PLAN) })
+                Spacer(Modifier.height(Spacing.sm))
+            }
+
             if (state.showCommands) {
                 CommandCard(
                     onRun = { name -> controller.runCommand(name) },
@@ -1100,6 +1105,34 @@ private fun ToolCard(message: ChatMessage) {
 }
 
 @Composable
+internal fun PlanModeBar(onTurnOff: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Radius.sm))
+            .background(AccentDim)
+            .border(Stroke.hairline, Accent.copy(alpha = 0.35f), RoundedCornerShape(Radius.sm))
+            .padding(start = Spacing.md, end = Spacing.xxs, top = Spacing.xxs, bottom = Spacing.xxs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(Res.string.chat_plan_mode),
+            style = MaterialTheme.typography.labelSmall,
+            color = Accent,
+            modifier = Modifier.weight(1f),
+        )
+        CompactTextAction(
+            label = stringResource(Res.string.chat_plan_mode_off),
+            onClick = onTurnOff,
+            color = Accent,
+            style = MaterialTheme.typography.labelSmall,
+            minTouchWidth = TouchTokens.buttonMinSize,
+            minTouchHeight = TouchTokens.actionMinSize,
+        )
+    }
+}
+
+@Composable
 private fun CommandCard(onRun: (String) -> Unit, onClose: () -> Unit) {
     val entries = listOf(
         SlashCommands.HELP to stringResource(Res.string.chat_command_help),
@@ -1109,6 +1142,7 @@ private fun CommandCard(onRun: (String) -> Unit, onClose: () -> Unit) {
         SlashCommands.UNDO to stringResource(Res.string.chat_command_undo),
         SlashCommands.REGENERATE to stringResource(Res.string.chat_command_regenerate),
         SlashCommands.STOP to stringResource(Res.string.chat_command_stop),
+        SlashCommands.PLAN to stringResource(Res.string.chat_command_plan),
         SlashCommands.RENAME to stringResource(Res.string.chat_command_rename),
     )
     Surface(
