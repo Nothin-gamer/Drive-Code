@@ -13,6 +13,7 @@ import com.drivecode.app.model.MAX_IMAGE_BASE64
 import com.drivecode.app.model.MAX_IMAGES_PER_MESSAGE
 import com.drivecode.app.model.ProviderKind
 import com.drivecode.app.model.Role
+import com.drivecode.app.model.TodoItem
 import com.drivecode.app.model.ToolCall
 import com.drivecode.app.model.isLocalBaseUrl
 import com.drivecode.app.model.newId
@@ -73,6 +74,8 @@ data class ChatUiState(
     val projectProfile: ProjectProfile? = null,
     /** Files the most recent turn changed, still restorable in this session. */
     val lastTurnChanges: List<FileChange> = emptyList(),
+    /** Plan the agent reported for the open chat. */
+    val todos: List<TodoItem> = emptyList(),
 )
 
 class ChatController(
@@ -548,6 +551,11 @@ class ChatController(
                     )
                     continue
                 }
+                // The plan lives in the conversation, so it needs no folder access.
+                if (call.name == Tools.WRITE_TODOS) {
+                    conversation = recordTodos(conversation, call)
+                    continue
+                }
                 if (runner == null) {
                     conversation = appendTool(
                         conversation,
@@ -580,6 +588,15 @@ class ChatController(
             conversation,
             "Stopped after $maxSteps steps without a final answer. Send a follow-up to continue.",
         )
+    }
+
+    /** Stores the plan the agent just sent and echoes a one-line confirmation. */
+    private fun recordTodos(conversation: Conversation, call: ToolCall): Conversation {
+        val items = Tools.todoItems(call)
+        val updated = conversation.copy(todos = items, updatedAt = nowMillis())
+        active = updated
+        replace(updated)
+        return appendTool(updated, call, ToolResult(Tools.todoSummary(items)))
     }
 
     private fun appendNotice(conversation: Conversation, text: String) {
@@ -823,6 +840,7 @@ class ChatController(
                 context = contextInfo,
                 projectInstructions = instructions,
                 projectProfile = profile,
+                todos = conversation?.todos.orEmpty(),
             )
         }
     }

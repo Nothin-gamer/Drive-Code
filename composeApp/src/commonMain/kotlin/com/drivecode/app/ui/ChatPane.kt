@@ -65,6 +65,7 @@ import com.drivecode.app.chat.PendingApproval
 import com.drivecode.app.model.ChatMessage
 import com.drivecode.app.model.ProviderKind
 import com.drivecode.app.model.Role
+import com.drivecode.app.model.TodoItem
 import com.drivecode.app.model.isLocalBaseUrl
 import com.drivecode.app.resources.*
 import com.drivecode.app.platform.isTouchPlatform
@@ -260,6 +261,11 @@ private fun BottomArea(
                 Spacer(Modifier.height(Spacing.sm))
             }
 
+            if (state.todos.isNotEmpty()) {
+                TodoPlanBar(todos = state.todos)
+                Spacer(Modifier.height(Spacing.sm))
+            }
+
             if (!state.isStreaming && state.lastTurnChanges.isNotEmpty()) {
                 TurnChangesBar(changes = state.lastTurnChanges, onUndo = controller::undoLastTurn)
                 Spacer(Modifier.height(Spacing.sm))
@@ -280,6 +286,76 @@ private fun BottomArea(
         }
     }
 }
+
+/** The agent's plan for this chat, kept in view while it works through the steps. */
+@Composable
+private fun TodoPlanBar(todos: List<TodoItem>) {
+    val done = todos.count { it.isDone }
+    val shown = todos.take(PLAN_ROWS)
+
+    Surface(
+        color = SurfaceRaised,
+        shape = RoundedCornerShape(Radius.sm),
+        border = BorderStroke(Stroke.hairline, Outline),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs)) {
+            Text(
+                text = stringResource(Res.string.chat_plan_progress, done, todos.size),
+                style = MaterialTheme.typography.labelMedium,
+                color = if (done == todos.size) TextSubtle else Accent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(Spacing.xxs))
+            shown.forEach { item -> TodoPlanRow(item) }
+            if (todos.size > shown.size) {
+                Text(
+                    text = stringResource(Res.string.chat_plan_more, todos.size - shown.size),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSubtle,
+                    modifier = Modifier.padding(start = PLAN_MARKER_WIDTH, top = Spacing.xxs),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TodoPlanRow(item: TodoItem) {
+    Row(
+        modifier = Modifier.padding(top = Spacing.xxs),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Text(
+            text = when {
+                item.isDone -> "✓"
+                item.isActive -> "›"
+                else -> "·"
+            },
+            style = MaterialTheme.typography.labelMedium,
+            color = if (item.isActive) Accent else TextSubtle,
+            maxLines = 1,
+            modifier = Modifier.width(PLAN_MARKER_WIDTH),
+        )
+        Text(
+            text = item.content,
+            style = MaterialTheme.typography.labelMedium,
+            color = when {
+                item.isDone -> TextSubtle
+                item.isActive -> TextPrimary
+                else -> TextSecondary
+            },
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/** Steps shown before the rest are folded into a count. */
+private const val PLAN_ROWS = 4
+private val PLAN_MARKER_WIDTH = 14.dp
 
 /** What the last turn changed, with the one action that matters after a bad edit. */
 @Composable

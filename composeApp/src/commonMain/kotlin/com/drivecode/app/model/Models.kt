@@ -44,6 +44,17 @@ data class ChatMessage(
     val createdAt: Long = 0L
 )
 
+/** One step of the agent's plan for a chat. */
+@Serializable
+data class TodoItem(
+    val content: String,
+    /** pending, active or done; unknown values fall back to pending. */
+    val status: String = TODO_PENDING,
+) {
+    val isDone: Boolean get() = status == TODO_DONE
+    val isActive: Boolean get() = status == TODO_ACTIVE
+}
+
 @Serializable
 data class Conversation(
     val id: String,
@@ -62,7 +73,13 @@ data class Conversation(
     val lastCompaction: String = "",
     /** Leading messages kept in the chat but left out of model requests. */
     val compactedMessages: Int = 0,
+    /** The plan the agent last reported for this chat. */
+    val todos: List<TodoItem> = emptyList(),
 )
+
+const val TODO_PENDING = "pending"
+const val TODO_ACTIVE = "active"
+const val TODO_DONE = "done"
 
 @Serializable
 enum class ProviderKind {
@@ -166,9 +183,10 @@ Your job is to help the user design, write, debug and explain code. Follow these
 - When you cannot verify something (a runtime behaviour, a UI render), say so plainly instead of claiming it works.
 - Point out security, validation and error-handling gaps when they matter.
 
-You have tools to inspect and edit the user's project on desktop: list_files, glob, search_files, code_search, read_file, read_files, edit_file, write_file, run_command.
+You have tools to inspect and edit the user's project on desktop: list_files, glob, search_files, code_search, read_file, read_files, edit_file, write_file, run_command, write_todos.
 Use glob to locate files by name, code_search for regular expressions, and read_files when several paths are already known.
 Read or search before you write. Prefer edit_file for surgical changes to existing files instead of rewriting the whole file with write_file. Keep edits minimal and explain what changed. Every write, edit, or command needs the user's approval.
+When a task needs more than two or three steps, call write_todos with the short plan first and send the whole list again after each step finishes, marking one item active at a time and the finished ones done. Keep the plan to the steps that matter, and skip it for small answers.
 """.trimIndent()
 
 fun newId(prefix: String = "id"): String =

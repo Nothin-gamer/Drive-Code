@@ -1,6 +1,10 @@
 package com.drivecode.app.tools
 
 import com.drivecode.app.provider.ToolSpec
+import com.drivecode.app.model.TODO_ACTIVE
+import com.drivecode.app.model.TODO_DONE
+import com.drivecode.app.model.TODO_PENDING
+import com.drivecode.app.model.TodoItem
 import com.drivecode.app.model.ToolCall
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -80,10 +84,15 @@ object Tools {
     const val EDIT_FILE = "edit_file"
     const val WRITE_FILE = "write_file"
     const val RUN_COMMAND = "run_command"
+    const val WRITE_TODOS = "write_todos"
 
     /** One call can name a handful of files; more would flood the window. */
     private const val MAX_READ_FILES = 8
     private const val MAX_READ_FILES_CHARS = 60_000
+
+    /** A plan longer than this is noise; it is clipped, not refused. */
+    const val MAX_TODOS = 12
+    private const val MAX_TODO_CHARS = 160
 
     private fun schema(required: List<String>, properties: JsonObject): JsonObject = buildJsonObject {
         put("type", "object")
@@ -258,6 +267,42 @@ object Tools {
             ),
         ),
         ToolSpec(
+            name = WRITE_TODOS,
+            description = "Show the plan for this chat. Send the complete list every time, one item active at a time. Mark finished items done and drop steps that no longer apply.",
+            parameters = schema(
+                required = listOf("todos"),
+                properties = buildJsonObject {
+                    put("todos", buildJsonObject {
+                        put("type", "array")
+                        put(
+                            "items",
+                            buildJsonObject {
+                                put("type", "object")
+                                put("properties", buildJsonObject {
+                                    put("content", buildJsonObject {
+                                        put("type", "string")
+                                        put("description", "One short step, for example: add the parser test.")
+                                    })
+                                    put("status", buildJsonObject {
+                                        put("type", "string")
+                                        put("enum", buildJsonArray {
+                                            add(TODO_PENDING)
+                                            add(TODO_ACTIVE)
+                                            add(TODO_DONE)
+                                        })
+                                    })
+                                })
+                                put("required", buildJsonArray {
+                                    add("content")
+                                    add("status")
+                                })
+                            },
+                        )
+                    })
+                },
+            ),
+        ),
+        ToolSpec(
             name = RUN_COMMAND,
             description = "Run a shell command in the project root and return its output. Needs user approval.",
             parameters = schema(
@@ -327,6 +372,12 @@ object Tools {
             }
 
             RUN_COMMAND -> "Run: ${args.string("command") ?: "?"}"
+            WRITE_TODOS -> {
+                val items = todoItems(call)
+                val done = items.count { it.isDone }
+                "Plan $done/${items.size}"
+            }
+
             else -> call.name
         }
     }
@@ -434,6 +485,49 @@ object Tools {
         } catch (error: Exception) {
             ToolResult("${call.name} failed: ${error.message ?: error::class.simpleName}", true)
         }
+    }
+
+    /**
+     * The plan carried by a write_todos call. Tolerates a bare list of strings and
+     * several spellings of each status, because models vary in both.
+     */
+    fun todoItems(call: ToolCall): List<TodoItem> {
+        val raw = argsOf(call)["todos"] as? JsonArray ?: return emptyList()
+        return raw.mapNotNull { element ->
+            when (element) {
+                is JsonPrimitive -> element.contentOrNull?.todoItem(TODO_PENDING)
+                is JsonObject -> {
+                    val content = element.string("content") ?: element.string("text")
+                    content?.todoItem(normalizeTodoStatus(element.string("status")))
+                }
+
+                else -> null
+            }
+        }.distinctBy { it.content }.take(MAX_TODOS)
+    }
+
+    /** Summary the transcript records for a plan update. */
+    fun todoSummary(items: List<TodoItem>): String {
+        if (items.isEmpty()) return "Plan cleared."
+        val done = items.count { it.isDone }
+        val active = items.firstOrNull { it.isActive }
+        val head = "Plan updated: $done of ${items.size} done."
+        return if (active != null) "$head Now: ${active.content}" else head
+    }
+
+    private fun normalizeTodoStatus(raw: String?): String = when (raw?.trim()?.lowercase()?.replace('-', '_')) {
+        TODO_DONE, "complete", "completed", "finished" -> TODO_DONE
+        TODO_ACTIVE, "in_progress", "inprogress", "doing", "started", "current" -> TODO_ACTIVE
+        else -> TODO_PENDING
+    }
+
+    private fun String.todoItem(status: String): TodoItem? {
+        val clean = replace(Regex("\\s+"), " ").trim()
+        if (clean.isEmpty()) return null
+        return TodoItem(
+            content = if (clean.length <= MAX_TODO_CHARS) clean else clean.take(MAX_TODO_CHARS).trimEnd() + "...",
+            status = status,
+        )
     }
 
     private fun argsOf(call: ToolCall): JsonObject =
