@@ -24,6 +24,10 @@
     <string name="chat_turn_changes_one">1 file changed · +%1$d −%2$d</string>
     <string name="chat_turn_changes_many">%1$d files changed · +%2$d −%3$d</string>
     <string name="chat_undo_turn">undo</string>
+    <string name="chat_queue">queue</string>
+    <string name="chat_send_now">send now</string>
+    <string name="chat_queued_waiting">queued · sends when this turn ends</string>
+    <string name="chat_queued_ready">queued · send now or discard</string>
     <string name="chat_plan_progress">plan · %1$d/%2$d done</string>
     <string name="chat_plan_more">+%1$d more</string>
     <string name="chat_footer_agent">enter send · shift+enter newline · edits, writes and commands require approval</string>

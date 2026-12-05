@@ -57,6 +57,12 @@ private data class ApprovalDecision(
     val approveTurn: Boolean = false,
 )
 
+/** A follow-up typed while a turn runs, sent as soon as that turn ends. */
+data class QueuedPrompt(
+    val text: String = "",
+    val images: List<ImageAttachment> = emptyList(),
+)
+
 data class ChatUiState(
     val settings: AppSettings = AppSettings(),
     val conversations: List<Conversation> = emptyList(),
@@ -78,6 +84,8 @@ data class ChatUiState(
     val lastTurnChanges: List<FileChange> = emptyList(),
     /** Plan the agent reported for the open chat. */
     val todos: List<TodoItem> = emptyList(),
+    /** Follow-up typed mid-turn, waiting for the current turn to finish. */
+    val queued: QueuedPrompt? = null,
 )
 
 class ChatController(
@@ -121,7 +129,9 @@ class ChatController(
         if (_state.value.isStreaming) return
         active = null
         measureContext()
-        _state.update { it.copy(error = null, status = "", lastTurnChanges = emptyList()) }
+        _state.update {
+            it.copy(error = null, status = "", lastTurnChanges = emptyList(), queued = null)
+        }
         publish()
     }
 
@@ -129,7 +139,7 @@ class ChatController(
         if (_state.value.isStreaming) return
         active = conversations.firstOrNull { it.id == id }
         measureContext()
-        _state.update { it.copy(error = null, lastTurnChanges = emptyList()) }
+        _state.update { it.copy(error = null, lastTurnChanges = emptyList(), queued = null) }
         publish()
     }
 
@@ -215,12 +225,45 @@ class ChatController(
         }
     }
 
-    fun send(raw: String, images: List<ImageAttachment> = emptyList()) {
+    /**
+     * Holds a prompt typed while the agent is working so the reply is not cut short.
+     * With nothing running this is an ordinary send.
+     */
+    fun queue(raw: String, images: List<ImageAttachment> = emptyList()) {
+        val text = raw.trim()
+        val accepted = acceptedImages(images)
+        if (text.isEmpty() && accepted.isEmpty()) return
+        if (!_state.value.isStreaming) {
+            send(text, accepted)
+            return
+        }
+        _state.update { it.copy(queued = QueuedPrompt(text, accepted), draftImages = emptyList()) }
+        publish()
+    }
+
+    /** Sends a held follow-up now, for when the user stopped the turn instead. */
+    fun sendQueued() {
+        val queued = _state.value.queued ?: return
+        if (_state.value.isStreaming) return
+        _state.update { it.copy(queued = null) }
+        if (!send(queued.text, queued.images)) {
+            _state.update { it.copy(queued = queued) }
+        }
+    }
+
+    fun discardQueued() {
+        if (_state.value.queued == null) return
+        _state.update { it.copy(queued = null) }
+        publish()
+    }
+
+    /** True when the message was accepted and the turn started. */
+    fun send(raw: String, images: List<ImageAttachment> = emptyList()): Boolean {
         val text = raw.trim()
         val current = _state.value
         val accepted = acceptedImages(images)
-        if ((text.isEmpty() && accepted.isEmpty()) || current.isStreaming) return
-        if (!validateConfiguration()) return
+        if ((text.isEmpty() && accepted.isEmpty()) || current.isStreaming) return false
+        if (!validateConfiguration()) return false
 
         val userMessage = ChatMessage(
             id = newId("m"),
@@ -248,6 +291,7 @@ class ChatController(
 
         clearDrafts()
         startRun(conversation)
+        return true
     }
 
     /** Replaces an earlier prompt, drops what came after it, and answers the edit. */
@@ -349,9 +393,11 @@ class ChatController(
         }
         publish()
 
+        var finished = false
         job = scope.launch {
             try {
                 runAgent(conversation)
+                finished = true
             } catch (cancelled: CancellationException) {
                 finalizeCurrentConversation()
                 throw cancelled
@@ -374,6 +420,14 @@ class ChatController(
                 job = null
                 measureContext()
                 publish()
+                // A prompt queued during the turn runs now; a stopped turn waits for the user.
+                val queued = _state.value.queued
+                if (finished && queued != null) {
+                    _state.update { it.copy(queued = null) }
+                    if (!send(queued.text, queued.images)) {
+                        _state.update { it.copy(queued = queued) }
+                    }
+                }
             }
         }
     }

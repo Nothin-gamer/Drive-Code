@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import com.drivecode.app.chat.ChatController
 import com.drivecode.app.chat.ChatUiState
 import com.drivecode.app.chat.PendingApproval
+import com.drivecode.app.chat.QueuedPrompt
 import com.drivecode.app.model.ChatMessage
 import com.drivecode.app.model.ProviderKind
 import com.drivecode.app.model.Role
@@ -266,6 +267,16 @@ private fun BottomArea(
                 Spacer(Modifier.height(Spacing.sm))
             }
 
+            state.queued?.let { queued ->
+                QueuedBar(
+                    queued = queued,
+                    streaming = state.isStreaming,
+                    onSendNow = controller::sendQueued,
+                    onDiscard = controller::discardQueued,
+                )
+                Spacer(Modifier.height(Spacing.sm))
+            }
+
             if (!state.isStreaming && state.lastTurnChanges.isNotEmpty()) {
                 TurnChangesBar(changes = state.lastTurnChanges, onUndo = controller::undoLastTurn)
                 Spacer(Modifier.height(Spacing.sm))
@@ -282,6 +293,76 @@ private fun BottomArea(
                 style = MaterialTheme.typography.labelSmall,
                 color = TextSubtle,
                 modifier = Modifier.padding(top = Spacing.xs, start = Spacing.xs),
+            )
+        }
+    }
+}
+
+/** A follow-up typed mid-turn, with the two ways out of waiting for the turn to end. */
+@Composable
+private fun QueuedBar(
+    queued: QueuedPrompt,
+    streaming: Boolean,
+    onSendNow: () -> Unit,
+    onDiscard: () -> Unit,
+) {
+    val preview = when {
+        queued.text.isNotBlank() -> queued.text
+        queued.images.size == 1 -> stringResource(Res.string.chat_image)
+        else -> stringResource(Res.string.chat_image_count, queued.images.size)
+    }
+
+    Surface(
+        color = SurfaceRaised,
+        shape = RoundedCornerShape(Radius.sm),
+        border = BorderStroke(Stroke.hairline, Outline),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = if (streaming) {
+                        stringResource(Res.string.chat_queued_waiting)
+                    } else {
+                        stringResource(Res.string.chat_queued_ready)
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = preview,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (!streaming) {
+                Spacer(Modifier.width(Spacing.xs))
+                CompactTextAction(
+                    label = stringResource(Res.string.chat_send_now),
+                    onClick = onSendNow,
+                    color = Accent,
+                    style = MaterialTheme.typography.labelMedium,
+                    minTouchWidth = TouchTokens.actionMinSize,
+                    minTouchHeight = TouchTokens.actionMinSize,
+                    visualPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xs),
+                )
+            }
+            Spacer(Modifier.width(Spacing.xxs))
+            CompactTextAction(
+                label = "×",
+                onClick = onDiscard,
+                color = TextMuted,
+                style = MaterialTheme.typography.labelMedium,
+                minTouchWidth = TouchTokens.actionMinSize,
+                minTouchHeight = TouchTokens.actionMinSize,
+                visualPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xs),
             )
         }
     }
@@ -426,11 +507,14 @@ private fun Composer(
         if (streaming) return
         if (value.isBlank() && state.draftImages.isEmpty()) return
         val target = editing
-        if (target != null) {
-            controller.editAndResend(target.id, value, state.draftImages)
-            onCancelEdit()
-        } else {
-            controller.send(value, state.draftImages)
+        when {
+            target != null -> {
+                controller.editAndResend(target.id, value, state.draftImages)
+                onCancelEdit()
+            }
+            // Typing during a turn holds the prompt for the moment it ends.
+            streaming -> controller.queue(value, state.draftImages)
+            else -> controller.send(value, state.draftImages)
         }
         value = ""
     }
@@ -584,6 +668,18 @@ private fun Composer(
                 )
                 Spacer(Modifier.width(Spacing.xxs))
                 if (streaming) {
+                    if (value.isNotBlank() || state.draftImages.isNotEmpty()) {
+                        CompactTextAction(
+                            label = stringResource(Res.string.chat_queue),
+                            onClick = { submit() },
+                            color = Accent,
+                            style = MaterialTheme.typography.labelMedium,
+                            minTouchWidth = TouchTokens.actionMinSize,
+                            minTouchHeight = TouchTokens.actionMinSize,
+                            visualPadding = PaddingValues(horizontal = Spacing.xs, vertical = Spacing.xs),
+                        )
+                        Spacer(Modifier.width(Spacing.xxs))
+                    }
                     PillButton(label = stringResource(Res.string.chat_stop), onClick = controller::stop)
                 } else {
                     PillButton(
