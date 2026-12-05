@@ -672,13 +672,15 @@ class ChatController(
     private fun nameScore(path: String, terms: List<String>): Int {
         val lower = path.lowercase()
         val name = lower.substringAfterLast('/')
-        return terms.sumOf { term ->
-            when {
+        var score = 0
+        for (term in terms) {
+            score += when {
                 name.contains(term) -> 3
                 lower.contains(term) -> 1
                 else -> 0
             }
         }
+        return score
     }
 
     /** Stores the plan the agent just sent and echoes a one-line confirmation. */
