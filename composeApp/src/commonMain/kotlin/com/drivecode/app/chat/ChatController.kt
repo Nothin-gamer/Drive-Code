@@ -129,6 +129,7 @@ class ChatController(
     private var job: Job? = null
     private var approval: CompletableDeferred<ApprovalDecision>? = null
     private var answer: CompletableDeferred<String?>? = null
+    private var turnGuard = TurnGuard()
     private var contextInfo: ContextInfo = ContextInfo()
 
     init {
@@ -553,6 +554,7 @@ class ChatController(
         store.saveConversation(conversation)
 
         toolRunner?.beginTurn()
+        turnGuard = TurnGuard()
         _state.update {
             it.copy(error = null, isStreaming = true, status = "", lastTurnChanges = emptyList())
         }
@@ -683,11 +685,18 @@ class ChatController(
             )
             publish()
 
+            // The last step answers without tools, so the turn never ends mid-action.
+            val lastStep = step == maxSteps
+            val stepPrompt = if (lastStep) {
+                prompt + "\n\nThis is the last step of the turn. Answer with what you have; no more tools are available."
+            } else {
+                prompt
+            }
             provider.stream(
                 LlmRequest(
                     messages = plan.messages,
-                    systemPrompt = prompt,
-                    tools = specs,
+                    systemPrompt = stepPrompt,
+                    tools = if (lastStep) emptyList() else specs,
                 )
             ).collect { event ->
                 when (event) {
@@ -779,6 +788,12 @@ class ChatController(
                             true,
                         ),
                     )
+                    continue
+                }
+                // The same call with the same arguments is refused once it has circled twice.
+                val repeated = turnGuard.check(call)
+                if (repeated != null) {
+                    conversation = appendTool(conversation, call, ToolResult(repeated, true))
                     continue
                 }
                 // The plan lives in the conversation, so it needs no folder access.
@@ -1045,6 +1060,7 @@ class ChatController(
         call: ToolCall,
         result: ToolResult,
     ): Conversation {
+        turnGuard.record(call, result)
         val message = ChatMessage(
             id = newId("m"),
             role = Role.TOOL,
