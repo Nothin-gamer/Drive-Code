@@ -100,6 +100,8 @@ data class ChatUiState(
     val queued: QueuedPrompt? = null,
     /** Question the agent asked and this turn is waiting on. */
     val pendingQuestion: PendingQuestion? = null,
+    /** The command card is open above the composer. */
+    val showCommands: Boolean = false,
 )
 
 class ChatController(
@@ -148,7 +150,13 @@ class ChatController(
         active = null
         measureContext()
         _state.update {
-            it.copy(error = null, status = "", lastTurnChanges = emptyList(), queued = null)
+            it.copy(
+                error = null,
+                status = "",
+                lastTurnChanges = emptyList(),
+                queued = null,
+                showCommands = false,
+            )
         }
         publish()
     }
@@ -157,7 +165,9 @@ class ChatController(
         if (_state.value.isStreaming) return
         active = conversations.firstOrNull { it.id == id }
         measureContext()
-        _state.update { it.copy(error = null, lastTurnChanges = emptyList(), queued = null) }
+        _state.update {
+            it.copy(error = null, lastTurnChanges = emptyList(), queued = null, showCommands = false)
+        }
         publish()
     }
 
@@ -315,6 +325,86 @@ class ChatController(
         if (_state.value.queued == null) return
         _state.update { it.copy(queued = null) }
         publish()
+    }
+
+    /** Opens or closes the command card without running anything. */
+    fun showCommands(show: Boolean = true) {
+        _state.update { it.copy(showCommands = show) }
+        publish()
+    }
+
+    /**
+     * Runs a slash command typed in the composer. Returns false for an ordinary
+     * prompt, so the caller can send it to the model as usual.
+     */
+    fun runCommand(raw: String): Boolean {
+        val (name, argument) = SlashCommands.parse(raw) ?: return false
+        val streaming = _state.value.isStreaming
+        if (streaming && name != SlashCommands.STOP && name != SlashCommands.HELP) {
+            commandNotice("Stop the running turn before using $name.")
+            return true
+        }
+
+        _state.update { it.copy(showCommands = false, error = null) }
+        when (name) {
+            SlashCommands.HELP -> _state.update { it.copy(showCommands = true) }
+
+            SlashCommands.NEW -> newChat()
+
+            SlashCommands.COMPACT -> {
+                val conversation = active
+                when {
+                    conversation == null -> commandNotice("Start a chat before compacting one.")
+                    conversation.messages.isEmpty() -> commandNotice("Nothing to compact yet.")
+                    else -> compactThread()
+                }
+            }
+
+            SlashCommands.RESTORE -> {
+                val conversation = active
+                when {
+                    conversation == null -> commandNotice("Start a chat before restoring one.")
+                    conversation.compactedMessages == 0 -> commandNotice("Nothing is archived in this chat.")
+                    else -> restoreCompacted()
+                }
+            }
+
+            SlashCommands.UNDO -> {
+                when {
+                    toolRunner == null -> commandNotice("File tools are off in this build.")
+                    _state.value.lastTurnChanges.isEmpty() -> commandNotice("No file changes to undo.")
+                    else -> undoLastTurn()
+                }
+            }
+
+            SlashCommands.REGENERATE -> {
+                if (active == null) commandNotice("There is no prompt to repeat.") else regenerate()
+            }
+
+            SlashCommands.STOP -> stop()
+
+            SlashCommands.RENAME -> {
+                val conversation = active
+                when {
+                    conversation == null -> commandNotice("Start a chat before naming one.")
+                    argument.isBlank() -> commandNotice("Write the new name after /rename.")
+                    else -> renameConversation(conversation.id, argument)
+                }
+            }
+        }
+        publish()
+        return true
+    }
+
+    /** Command feedback lands in the chat when there is one, otherwise on the status line. */
+    private fun commandNotice(text: String) {
+        val conversation = active
+        if (conversation == null) {
+            _state.update { it.copy(status = text) }
+            publish()
+        } else {
+            appendNotice(conversation, text)
+        }
     }
 
     /** True when the message was accepted and the turn started. */

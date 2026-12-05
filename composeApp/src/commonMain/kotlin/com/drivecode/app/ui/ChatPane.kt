@@ -64,6 +64,7 @@ import com.drivecode.app.chat.ChatUiState
 import com.drivecode.app.chat.PendingApproval
 import com.drivecode.app.chat.PendingQuestion
 import com.drivecode.app.chat.QueuedPrompt
+import com.drivecode.app.chat.SlashCommands
 import com.drivecode.app.model.ChatMessage
 import com.drivecode.app.model.ProviderKind
 import com.drivecode.app.model.Role
@@ -285,6 +286,14 @@ private fun BottomArea(
 
             if (!state.isStreaming && state.lastTurnChanges.isNotEmpty()) {
                 TurnChangesBar(changes = state.lastTurnChanges, onUndo = controller::undoLastTurn)
+                Spacer(Modifier.height(Spacing.sm))
+            }
+
+            if (state.showCommands) {
+                CommandCard(
+                    onRun = { name -> controller.runCommand(name) },
+                    onClose = { controller.showCommands(false) },
+                )
                 Spacer(Modifier.height(Spacing.sm))
             }
 
@@ -510,6 +519,11 @@ private fun Composer(
     val pickImages = rememberImagePicker { controller.addDraftImages(it) }
 
     fun submit() {
+        if (controller.runCommand(value)) {
+            value = ""
+            onCancelEdit()
+            return
+        }
         if (streaming) return
         if (value.isBlank() && state.draftImages.isEmpty()) return
         val target = editing
@@ -1080,6 +1094,83 @@ private fun ToolCard(message: ChatMessage) {
                     maxLines = if (expanded) 200 else 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommandCard(onRun: (String) -> Unit, onClose: () -> Unit) {
+    val entries = listOf(
+        SlashCommands.HELP to stringResource(Res.string.chat_command_help),
+        SlashCommands.NEW to stringResource(Res.string.chat_command_new),
+        SlashCommands.COMPACT to stringResource(Res.string.chat_command_compact),
+        SlashCommands.RESTORE to stringResource(Res.string.chat_command_restore),
+        SlashCommands.UNDO to stringResource(Res.string.chat_command_undo),
+        SlashCommands.REGENERATE to stringResource(Res.string.chat_command_regenerate),
+        SlashCommands.STOP to stringResource(Res.string.chat_command_stop),
+        SlashCommands.RENAME to stringResource(Res.string.chat_command_rename),
+    )
+    Surface(
+        color = SurfaceRaised,
+        shape = RoundedCornerShape(Radius.md),
+        border = BorderStroke(Stroke.hairline, Accent.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Spacing.lg, vertical = Spacing.md)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(Res.string.chat_commands_title).uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Accent,
+                    modifier = Modifier.weight(1f),
+                )
+                CompactTextAction(
+                    label = stringResource(Res.string.chat_dismiss),
+                    onClick = onClose,
+                    color = TextMuted,
+                    style = MaterialTheme.typography.labelSmall,
+                    minTouchWidth = TouchTokens.buttonMinSize,
+                    minTouchHeight = TouchTokens.actionMinSize,
+                )
+            }
+            Spacer(Modifier.height(Spacing.xs))
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 260.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                entries.forEach { (name, detail) ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = TouchTokens.actionMinSize)
+                            .clip(RoundedCornerShape(Radius.xs))
+                            .clickable { onRun(name) }
+                            .padding(vertical = Spacing.xxs),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = name,
+                            style = CodeTypography.codeSmall,
+                            color = TextPrimary,
+                            modifier = Modifier.widthIn(min = 96.dp),
+                        )
+                        Spacer(Modifier.width(Spacing.md))
+                        Text(
+                            text = detail,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMuted,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         }
     }
