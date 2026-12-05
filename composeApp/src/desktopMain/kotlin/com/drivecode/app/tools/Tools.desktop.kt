@@ -1,6 +1,7 @@
 package com.drivecode.app.tools
 
 import com.drivecode.app.util.lineDelta
+import com.drivecode.app.util.pathGlob
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -145,6 +146,114 @@ private class DesktopToolRunner(override val root: String) : ToolRunner {
         } else {
             val footer = if (matchCount >= maxMatches) "\n...(capped at $maxMatches matches)" else ""
             ToolResult("Found $matchCount matches across $filesSearched files:\n" + matches.toString().trimEnd() + footer)
+        }
+    }
+
+    override suspend fun codeSearch(
+        pattern: String,
+        path: String,
+        caseSensitive: Boolean,
+        fileExtension: String?,
+    ): ToolResult = withContext(Dispatchers.IO) {
+        if (pattern.isEmpty()) return@withContext ToolResult("Pattern cannot be empty.", true)
+        val regex = runCatching {
+            if (caseSensitive) Regex(pattern) else Regex(pattern, RegexOption.IGNORE_CASE)
+        }.getOrNull() ?: return@withContext ToolResult("Invalid regular expression: $pattern", true)
+
+        val start = resolve(path)
+        if (!start.exists()) return@withContext ToolResult("Path not found: $path", true)
+
+        val extFilter = fileExtension?.trim()?.trimStart('.')?.lowercase()
+        val matches = StringBuilder()
+        var matchCount = 0
+        var filesSearched = 0
+        val maxFiles = 4_000
+        val maxMatches = 120
+
+        fun searchFile(file: File) {
+            if (matchCount >= maxMatches || filesSearched >= maxFiles) return
+            if (!file.isFile || file.length() > 1_500_000) return
+            val ext = file.extension.lowercase()
+            if (ext in binaryExtensions) return
+            if (extFilter != null && ext != extFilter) return
+            val text = runCatching { file.readText() }.getOrNull() ?: return
+            if (text.contains('\u0000')) return
+            filesSearched++
+            val rel = relative(file)
+            text.lineSequence().forEachIndexed { index, line ->
+                if (matchCount >= maxMatches) return@forEachIndexed
+                if (!regex.containsMatchIn(line)) return@forEachIndexed
+                matches.append(rel).append(':').append(index + 1).append(": ")
+                    .append(line.trim().take(180)).append('\n')
+                matchCount++
+            }
+        }
+
+        fun walk(directory: File, depth: Int) {
+            if (matchCount >= maxMatches || filesSearched >= maxFiles || depth > 12) return
+            val children = directory.listFiles() ?: return
+            for (child in children.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))) {
+                if (matchCount >= maxMatches || filesSearched >= maxFiles) return
+                if (ignore.ignored(relative(child), child.isDirectory)) continue
+                if (child.isDirectory) {
+                    if (child.name !in skippedFolders) walk(child, depth + 1)
+                } else {
+                    searchFile(child)
+                }
+            }
+        }
+
+        if (start.isFile) searchFile(start) else walk(start, 0)
+
+        if (matchCount == 0) {
+            ToolResult("No matches for /$pattern/ across $filesSearched files.")
+        } else {
+            val footer = if (matchCount >= maxMatches) "\n...(capped at $maxMatches matches)" else ""
+            ToolResult(
+                "Found $matchCount matches across $filesSearched files:\n" +
+                    matches.toString().trimEnd() + footer
+            )
+        }
+    }
+
+    override suspend fun globFiles(pattern: String, path: String): ToolResult = withContext(Dispatchers.IO) {
+        if (pattern.isBlank()) return@withContext ToolResult("Pattern cannot be empty.", true)
+        val regex = runCatching { pathGlob(pattern) }.getOrNull()
+            ?: return@withContext ToolResult("Invalid pattern: $pattern", true)
+
+        val start = resolve(path)
+        if (!start.exists()) return@withContext ToolResult("Path not found: $path", true)
+
+        val found = mutableListOf<String>()
+        val max = 400
+
+        fun visit(directory: File, depth: Int) {
+            if (found.size >= max || depth > 12) return
+            val children = directory.listFiles() ?: return
+            for (child in children.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))) {
+                if (found.size >= max) return
+                if (ignore.ignored(relative(child), child.isDirectory)) continue
+                if (child.isDirectory) {
+                    if (child.name !in skippedFolders) visit(child, depth + 1)
+                } else if (regex.matches(relative(child))) {
+                    found += relative(child)
+                }
+            }
+        }
+
+        if (start.isFile) {
+            if (regex.matches(relative(start))) found += relative(start)
+        } else {
+            visit(start, 0)
+        }
+
+        if (found.isEmpty()) {
+            ToolResult("No files match \"$pattern\".")
+        } else {
+            val header = "${found.size} file" + (if (found.size == 1) "" else "s") +
+                " matching \"$pattern\":"
+            val footer = if (found.size >= max) "\n...(capped at $max files)" else ""
+            ToolResult(header + "\n" + found.joinToString("\n") + footer)
         }
     }
 

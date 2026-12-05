@@ -20,7 +20,7 @@ Responses stream over SSE. Tool calls are parsed per provider so the agent loop 
 
 Settings → toggle "Agent tools" and pick a workspace folder. Available tools:
 
-- `list_files`, `search_files`, and line-numbered `read_file` run automatically.
+- `list_files`, `glob`, `search_files`, regular-expression `code_search`, line-numbered `read_file` and batched `read_files` run automatically.
 - `edit_file`, `write_file`, and `run_command` show a preview and wait for your approval in the chat (per call or for the rest of the turn).
 - Paths are jailed to the workspace folder, skipped folders and binary files are ignored, and commands time out after 180s with capped output.
 - `list_files` and `search_files` also skip what the project's `.gitignore` lists, so build output and vendored code stay out of the request.

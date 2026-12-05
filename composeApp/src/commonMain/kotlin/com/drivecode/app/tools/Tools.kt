@@ -2,6 +2,7 @@ package com.drivecode.app.tools
 
 import com.drivecode.app.provider.ToolSpec
 import com.drivecode.app.model.ToolCall
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
@@ -35,6 +36,15 @@ interface ToolRunner {
         fileExtension: String? = null,
     ): ToolResult
 
+    suspend fun codeSearch(
+        pattern: String,
+        path: String = ".",
+        caseSensitive: Boolean = true,
+        fileExtension: String? = null,
+    ): ToolResult
+
+    suspend fun globFiles(pattern: String, path: String = "."): ToolResult
+
     suspend fun readFile(path: String, startLine: Int? = null, endLine: Int? = null): ToolResult
     suspend fun editFile(
         path: String,
@@ -63,10 +73,17 @@ object Tools {
 
     const val LIST_FILES = "list_files"
     const val SEARCH_FILES = "search_files"
+    const val CODE_SEARCH = "code_search"
+    const val GLOB = "glob"
     const val READ_FILE = "read_file"
+    const val READ_FILES = "read_files"
     const val EDIT_FILE = "edit_file"
     const val WRITE_FILE = "write_file"
     const val RUN_COMMAND = "run_command"
+
+    /** One call can name a handful of files; more would flood the window. */
+    private const val MAX_READ_FILES = 8
+    private const val MAX_READ_FILES_CHARS = 60_000
 
     private fun schema(required: List<String>, properties: JsonObject): JsonObject = buildJsonObject {
         put("type", "object")
@@ -109,6 +126,70 @@ object Tools {
                     put("file_extension", buildJsonObject {
                         put("type", "string")
                         put("description", "Optional extension filter without dot, e.g. kt, ts, py.")
+                    })
+                },
+            ),
+        ),
+        ToolSpec(
+            name = CODE_SEARCH,
+            description = "Search file contents with a regular expression. Returns matching file paths, line numbers and lines.",
+            parameters = schema(
+                required = listOf("pattern"),
+                properties = buildJsonObject {
+                    put("pattern", buildJsonObject {
+                        put("type", "string")
+                        put("description", "Regular expression, for example fun\\s+\\w+ or TODO|FIXME.")
+                    })
+                    put("path", buildJsonObject {
+                        put("type", "string")
+                        put("description", "Optional subfolder relative to the project root. Defaults to root.")
+                    })
+                    put("case_sensitive", buildJsonObject {
+                        put("type", "boolean")
+                        put("description", "Defaults to true. Set false for a case-insensitive search.")
+                    })
+                    put("file_extension", buildJsonObject {
+                        put("type", "string")
+                        put("description", "Optional extension filter without the dot, e.g. kt, ts, py.")
+                    })
+                },
+            ),
+        ),
+        ToolSpec(
+            name = GLOB,
+            description = "Find files by name with a glob such as **/*.kt or src/**/test*. Returns project-relative paths.",
+            parameters = schema(
+                required = listOf("pattern"),
+                properties = buildJsonObject {
+                    put("pattern", buildJsonObject {
+                        put("type", "string")
+                        put("description", "Glob for a project-relative path. ** spans folders, * stays inside one name.")
+                    })
+                    put("path", buildJsonObject {
+                        put("type", "string")
+                        put("description", "Optional subfolder to search from. Defaults to root.")
+                    })
+                },
+            ),
+        ),
+        ToolSpec(
+            name = READ_FILES,
+            description = "Read several files in one call, up to 8. Use this instead of repeated read_file calls when the paths are known.",
+            parameters = schema(
+                required = listOf("paths"),
+                properties = buildJsonObject {
+                    put("paths", buildJsonObject {
+                        put("type", "array")
+                        put("items", buildJsonObject { put("type", "string") })
+                        put("description", "File paths relative to the project root.")
+                    })
+                    put("start_line", buildJsonObject {
+                        put("type", "integer")
+                        put("description", "Optional 1-based starting line, applied to each file.")
+                    })
+                    put("end_line", buildJsonObject {
+                        put("type", "integer")
+                        put("description", "Optional 1-based ending line, applied to each file.")
                     })
                 },
             ),
@@ -225,6 +306,15 @@ object Tools {
                 }
             }
 
+            READ_FILES -> {
+                val count = args.stringList("paths").size
+                "Read $count file" + (if (count == 1) "" else "s")
+            }
+
+            CODE_SEARCH -> "Search /${args.string("pattern")?.take(40) ?: "?"}/"
+
+            GLOB -> "Find ${args.string("pattern")?.take(60) ?: "?"}"
+
             EDIT_FILE -> {
                 val path = args.string("path") ?: "?"
                 "Edit $path"
@@ -287,6 +377,40 @@ object Tools {
                     endLine = args.int("end_line"),
                 )
 
+                READ_FILES -> {
+                    val paths = args.stringList("paths")
+                    if (paths.isEmpty()) return ToolResult("Missing paths argument.", true)
+                    val startLine = args.int("start_line")
+                    val endLine = args.int("end_line")
+                    val parts = mutableListOf<String>()
+                    var total = 0
+                    for (path in paths.take(MAX_READ_FILES)) {
+                        val result = runner.readFile(path, startLine, endLine)
+                        if (total + result.output.length > MAX_READ_FILES_CHARS) {
+                            parts += "...(stopped early; read the remaining files in another call)"
+                            break
+                        }
+                        total += result.output.length
+                        parts += result.output
+                    }
+                    if (paths.size > MAX_READ_FILES) {
+                        parts += "...(${paths.size - MAX_READ_FILES} more paths were not read)"
+                    }
+                    ToolResult(parts.joinToString("\n\n"))
+                }
+
+                CODE_SEARCH -> runner.codeSearch(
+                    pattern = args.string("pattern") ?: return ToolResult("Missing pattern argument.", true),
+                    path = args.string("path") ?: ".",
+                    caseSensitive = args.bool("case_sensitive") ?: true,
+                    fileExtension = args.string("file_extension")?.takeIf { it.isNotBlank() },
+                )
+
+                GLOB -> runner.globFiles(
+                    pattern = args.string("pattern") ?: return ToolResult("Missing pattern argument.", true),
+                    path = args.string("path") ?: ".",
+                )
+
                 EDIT_FILE -> runner.editFile(
                     path = args.string("path") ?: return ToolResult("Missing path argument.", true),
                     oldText = args.string("old_text") ?: return ToolResult("Missing old_text argument.", true),
@@ -328,3 +452,8 @@ internal fun JsonObject.int(key: String): Int? =
 internal fun JsonObject.bool(key: String): Boolean? =
     (this[key] as? JsonPrimitive)?.booleanOrNull
         ?: (this[key] as? JsonPrimitive)?.contentOrNull?.lowercase()?.toBooleanStrictOrNull()
+
+internal fun JsonObject.stringList(key: String): List<String> =
+    (this[key] as? JsonArray)
+        ?.mapNotNull { entry -> (entry as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } }
+        ?: emptyList()

@@ -1,5 +1,6 @@
 package com.drivecode.app.tools
 
+import com.drivecode.app.util.globToPathRegex
 import java.io.File
 
 /**
@@ -38,47 +39,7 @@ internal class IgnoreRules(root: File) {
         if (pattern.isEmpty()) return null
         // A pattern without a slash matches a name at any depth.
         val prefix = if (pattern.contains('/')) "" else "(?:.*/)?"
-        val regex = runCatching { Regex("^$prefix${globToRegex(pattern)}$") }.getOrNull() ?: return null
+        val regex = runCatching { Regex("^$prefix${globToPathRegex(pattern)}$") }.getOrNull() ?: return null
         return Rule(regex, negated, directoryOnly)
-    }
-
-    private fun globToRegex(pattern: String): String {
-        val special = charArrayOf('.', '^', '$', '+', '{', '}', '(', ')', '|', '[', ']', '\\')
-        val out = StringBuilder()
-        var index = 0
-        while (index < pattern.length) {
-            when {
-                pattern.startsWith("**/", index) -> {
-                    out.append("(?:.*/)?")
-                    index += 3
-                }
-
-                pattern.startsWith("**", index) -> {
-                    out.append(".*")
-                    index += 2
-                }
-
-                pattern[index] == '*' -> {
-                    out.append("[^/]*")
-                    index++
-                }
-
-                pattern[index] == '?' -> {
-                    out.append("[^/]")
-                    index++
-                }
-
-                pattern[index] in special -> {
-                    out.append('\\').append(pattern[index])
-                    index++
-                }
-
-                else -> {
-                    out.append(pattern[index])
-                    index++
-                }
-            }
-        }
-        return out.toString()
     }
 }
