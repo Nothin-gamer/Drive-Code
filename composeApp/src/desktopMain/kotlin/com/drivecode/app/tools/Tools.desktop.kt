@@ -366,6 +366,103 @@ private class DesktopToolRunner(override val root: String) : ToolRunner {
         ToolResult("Wrote ${content.length} chars to ${relative(file)}")
     }
 
+    override suspend fun applyPatch(patch: String): ToolResult = withContext(Dispatchers.IO) {
+        val parsed = parsePatch(patch)
+        parsed.error?.let { return@withContext ToolResult(it, true) }
+
+        val done = mutableListOf<String>()
+        val failed = mutableListOf<String>()
+        for (op in parsed.ops) {
+            try {
+                done += applyOperation(op)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                failed += "${op.path}: ${error.message ?: "could not apply"}"
+            }
+        }
+
+        val output = buildString {
+            if (done.isNotEmpty()) append(done.joinToString("\n"))
+            if (failed.isNotEmpty()) {
+                if (done.isNotEmpty()) append("\n\n")
+                append("Not applied:\n")
+                append(failed.joinToString("\n") { "- $it" })
+            }
+        }
+        ToolResult(output, isError = failed.isNotEmpty())
+    }
+
+    /** One parsed patch operation; a refusal throws so the caller reports it without writing. */
+    private fun applyOperation(op: PatchOp): String = when (op) {
+        is PatchOp.Add -> {
+            val file = resolve(op.path)
+            if (file.exists()) throw IllegalArgumentException("already exists, patch it as an update instead")
+            val tracked = track(file)
+            file.parentFile?.mkdirs()
+            val content = if (op.content.endsWith("\n")) op.content else op.content + "\n"
+            file.writeText(content)
+            tracked?.let { noteEdit(it, content) }
+            "Added ${relative(file)} (${content.count { it == '\n' }} lines)"
+        }
+
+        is PatchOp.Delete -> {
+            val file = resolve(op.path)
+            if (!file.isFile) throw IllegalArgumentException("not found")
+            val tracked = track(file)
+            val before = runCatching { file.readText() }.getOrDefault("")
+            if (!file.delete()) throw IllegalArgumentException("could not be deleted")
+            tracked?.let { noteEdit(it, "") }
+            "Deleted ${relative(file)} (${before.count { it == '\n' }} lines)"
+        }
+
+        is PatchOp.Update -> {
+            val file = resolve(op.path)
+            if (!file.isFile) throw IllegalArgumentException("not found")
+            val original = file.readText()
+            if (original.contains('\u0000')) throw IllegalArgumentException("binary file cannot be patched")
+            val usesCrlf = original.contains("\r\n")
+            var content = if (usesCrlf) original.replace("\r\n", "\n") else original
+            var cursor = 0
+
+            op.hunks.forEachIndexed { index, hunk ->
+                if (hunk.oldBlock.isEmpty()) {
+                    // A hunk with only added lines appends at the end of the file.
+                    content = content.trimEnd('\n') + "\n" + hunk.newBlock + "\n"
+                    cursor = content.length
+                } else {
+                    val at = locateBlock(content, hunk.oldBlock, cursor)
+                    if (at < 0) {
+                        throw IllegalArgumentException(
+                            "hunk ${index + 1} did not match; read the file again and copy the context exactly"
+                        )
+                    }
+                    content = content.replaceRange(at, at + hunk.oldBlock.length, hunk.newBlock)
+                    cursor = at + hunk.newBlock.length
+                }
+            }
+
+            val finalContent = if (usesCrlf) content.replace("\n", "\r\n") else content
+            if (finalContent == original) {
+                "${relative(file)} already matched the patch"
+            } else {
+                val tracked = track(file)
+                file.writeText(finalContent)
+                tracked?.let { noteEdit(it, finalContent) }
+                val added = op.hunks.sumOf { it.added }
+                val removed = op.hunks.sumOf { it.removed }
+                "Patched ${relative(file)} (+$added -$removed)"
+            }
+        }
+    }
+
+    /** Finds a hunk near the last edit first, then anywhere, so out-of-order hunks still land. */
+    private fun locateBlock(content: String, block: String, from: Int): Int {
+        val start = from.coerceIn(0, content.length)
+        val near = content.indexOf(block, start)
+        return if (near >= 0) near else content.indexOf(block)
+    }
+
     /** Remembers what a file held before this turn touched it; null when it cannot be read back. */
     private fun track(file: File): Tracked? {
         val path = relative(file)

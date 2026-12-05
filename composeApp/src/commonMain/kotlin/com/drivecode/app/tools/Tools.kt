@@ -60,6 +60,10 @@ interface ToolRunner {
     suspend fun writeFile(path: String, content: String): ToolResult
     suspend fun runCommand(command: String): ToolResult
 
+    /** Applies a multi-file patch in one go; refused by default where files cannot be written. */
+    suspend fun applyPatch(patch: String): ToolResult =
+        ToolResult("apply_patch is not available in this build.", true)
+
     /** Begins a turn; every later write is remembered until the next call. */
     fun beginTurn() {}
 
@@ -85,6 +89,7 @@ object Tools {
     const val WRITE_FILE = "write_file"
     const val RUN_COMMAND = "run_command"
     const val WRITE_TODOS = "write_todos"
+    const val APPLY_PATCH = "apply_patch"
 
     /** One call can name a handful of files; more would flood the window. */
     private const val MAX_READ_FILES = 8
@@ -315,17 +320,35 @@ object Tools {
                 },
             ),
         ),
+        ToolSpec(
+            name = APPLY_PATCH,
+            description = "Change several files or several places in one file with a single patch. Needs user approval once. " +
+                "Format: lines of *** Begin Patch, then *** Update File: path with @@ hunks, *** Add File: path, or " +
+                "*** Delete File: path, then *** End Patch. Inside a hunk, a leading space is unchanged context, " +
+                "- removes that line and + adds it. Copy context lines exactly from read_file.",
+            parameters = schema(
+                required = listOf("patch"),
+                properties = buildJsonObject {
+                    put("patch", buildJsonObject {
+                        put("type", "string")
+                        put("description", "The whole patch, for example:\n" +
+                            "*** Begin Patch\n*** Update File: src/app.kt\n@@ fun main\n-old line\n+new line\n*** End Patch")
+                    })
+                },
+            ),
+        ),
     )
 
     val names: Set<String> = specs.mapTo(LinkedHashSet()) { it.name }
 
     fun requiresApproval(name: String): Boolean =
-        name == WRITE_FILE || name == EDIT_FILE || name == RUN_COMMAND
+        name == WRITE_FILE || name == EDIT_FILE || name == RUN_COMMAND || name == APPLY_PATCH
 
     fun approvalTitle(name: String): String = when (name) {
         RUN_COMMAND -> "Run a command?"
         EDIT_FILE -> "Edit a file?"
         WRITE_FILE -> "Write a file?"
+        APPLY_PATCH -> "Apply this patch?"
         else -> "Allow action?"
     }
 
@@ -378,6 +401,16 @@ object Tools {
                 "Plan $done/${items.size}"
             }
 
+            APPLY_PATCH -> {
+                val parsed = parsePatch(args.string("patch").orEmpty())
+                val files = parsed.ops.map { it.path }
+                when {
+                    files.isEmpty() -> "Apply a patch"
+                    files.size == 1 -> "Patch ${files.first()}"
+                    else -> "Patch ${files.size} files"
+                }
+            }
+
             else -> call.name
         }
     }
@@ -405,6 +438,8 @@ object Tools {
                 val extra = if (lines.size > 10) "\n... (${lines.size - 10} more lines)" else ""
                 (head + extra).take(800)
             }
+
+            APPLY_PATCH -> args.string("patch").orEmpty().take(1200)
 
             else -> ""
         }
@@ -476,6 +511,10 @@ object Tools {
 
                 RUN_COMMAND -> runner.runCommand(
                     args.string("command") ?: return ToolResult("Missing command argument.", true)
+                )
+
+                APPLY_PATCH -> runner.applyPatch(
+                    args.string("patch") ?: return ToolResult("Missing patch argument.", true)
                 )
 
                 else -> ToolResult("Unknown tool: ${call.name}", true)
