@@ -38,6 +38,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -778,7 +781,10 @@ class ChatController(
 
             if (calls.isEmpty()) return
 
-            for (call in calls) {
+            var batched = 0
+            for ((index, call) in calls.withIndex()) {
+                // Reads already run together with an earlier call in this step.
+                if (index < batched) continue
                 if (call.name !in Tools.names) {
                     conversation = appendTool(
                         conversation,
@@ -807,6 +813,28 @@ class ChatController(
                         call,
                         ToolResult("Tools are disabled or no workspace folder is selected.", true),
                     )
+                    continue
+                }
+                // Reads back to back in one step run side by side; nothing they do
+                // depends on each other, and the results still land in call order.
+                if (call.name in Tools.readOnlyNames) {
+                    val end = readBatchEnd(calls, index)
+                    batched = end
+                    val batch = calls.subList(index, end)
+                    _state.update {
+                        it.copy(
+                            status = if (batch.size == 1) {
+                                Tools.describe(call) + " ..."
+                            } else {
+                                "Reading ${batch.size} places at once ..."
+                            }
+                        )
+                    }
+                    val results = runReads(runner, batch)
+                    _state.update { it.copy(status = "") }
+                    for (i in batch.indices) {
+                        conversation = appendTool(conversation, batch[i], results[i])
+                    }
                     continue
                 }
                 // A helper only reads, so it needs neither approval nor a slot in this thread.
@@ -1055,6 +1083,36 @@ class ChatController(
         }
     }
 
+    /** Where the run of read-only calls that starts at [start] ends. */
+    private fun readBatchEnd(calls: List<ToolCall>, start: Int): Int {
+        var end = start + 1
+        while (end < calls.size && calls[end].name in Tools.readOnlyNames) end++
+        return end
+    }
+
+    /**
+     * Runs a run of read-only calls at once. They only read the folder, so none can
+     * change what another sees, and a step holding several of them costs the slowest
+     * one instead of their sum. Results keep the order the calls were made in.
+     */
+    private suspend fun runReads(runner: ToolRunner, calls: List<ToolCall>): List<ToolResult> =
+        coroutineScope {
+            val results = ArrayList<ToolResult>(calls.size)
+            for (group in calls.chunked(MAX_PARALLEL_READS)) {
+                results += group.map { call ->
+                    async(Dispatchers.Default) {
+                        val repeated = turnGuard.check(call)
+                        if (repeated != null) {
+                            ToolResult(repeated, true)
+                        } else {
+                            Tools.execute(runner, call)
+                        }
+                    }
+                }.awaitAll()
+            }
+            results
+        }
+
     private fun appendTool(
         conversation: Conversation,
         call: ToolCall,
@@ -1301,6 +1359,9 @@ private const val QUESTION_CHARS = 500
 
 /** Remembered commands are a short list, not a history. */
 private const val MAX_ALLOWED_COMMANDS = 20
+
+/** Reads share file handles, so one step reads a few at a time, not fifty. */
+private const val MAX_PARALLEL_READS = 4
 
 /** Appended to the system prompt while plan mode is on. */
 private val PLAN_MODE_PROMPT = """
