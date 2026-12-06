@@ -812,13 +812,10 @@ class ChatController(
             } else {
                 prompt
             }
-            provider.stream(
-                LlmRequest(
-                    messages = plan.messages,
-                    systemPrompt = stepPrompt,
-                    tools = if (lastStep) emptyList() else specs,
-                )
-            ).collect { event ->
+            var stopReason: String? = null
+
+            suspend fun read(request: LlmRequest) {
+                provider.stream(request).collect { event ->
                 when (event) {
                     is LlmEvent.Text -> {
                         text.append(event.delta)
@@ -872,8 +869,55 @@ class ChatController(
                         publish()
                     }
 
-                    is LlmEvent.Done -> Unit
+                    is LlmEvent.Done -> stopReason = event.stopReason
+                    }
                 }
+            }
+
+            read(
+                LlmRequest(
+                    messages = plan.messages,
+                    systemPrompt = stepPrompt,
+                    tools = if (lastStep) emptyList() else specs,
+                )
+            )
+
+            // A reply cut at the model's output limit finishes in the same bubble.
+            var continuations = 0
+            while (
+                !lastStep &&
+                calls.isEmpty() &&
+                continuations < 2 &&
+                stopReasonHitLimit(stopReason)
+            ) {
+                continuations++
+                stopReason = null
+                _state.update { it.copy(status = "Continuing the reply ...") }
+                publish()
+                read(
+                    LlmRequest(
+                        messages = plan.messages + listOf(
+                            ChatMessage(
+                                id = placeholder.id + "-partial",
+                                role = Role.ASSISTANT,
+                                content = text.toString(),
+                                createdAt = nowMillis(),
+                            ),
+                            ChatMessage(
+                                id = newId("m"),
+                                role = Role.USER,
+                                content = CONTINUE_REPLY_PROMPT,
+                                createdAt = nowMillis(),
+                            ),
+                        ),
+                        systemPrompt = stepPrompt,
+                        tools = emptyList(),
+                    )
+                )
+            }
+            if (continuations > 0) {
+                _state.update { it.copy(status = "") }
+                publish()
             }
 
             if (text.isEmpty() && calls.isEmpty()) {
@@ -1541,6 +1585,17 @@ private fun AppSettings.normalizedPhoneSettings(): AppSettings {
 
 /** Chats that can share the tab strip before the oldest tab closes. */
 private const val MAX_OPEN_CHATS = 6
+
+/** Told to the model when a reply ran into its output limit and must resume. */
+private const val CONTINUE_REPLY_PROMPT =
+    "Continue from the exact point where the reply stopped. Do not repeat what you already " +
+        "wrote, do not restart, and do not add a greeting."
+
+/** Whether a provider's stop reason means the reply ran out of room. */
+internal fun stopReasonHitLimit(reason: String?): Boolean = when (reason?.lowercase()) {
+    "length", "max_tokens", "max_output_tokens" -> true
+    else -> false
+}
 
 /** Share of the window a manual compact leaves for the thread. */
 private const val COMPACT_TARGET_SHARE = 0.5
