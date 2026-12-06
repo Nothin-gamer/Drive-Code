@@ -139,6 +139,7 @@ object Tools {
     const val WRITE_TODOS = "write_todos"
     const val APPLY_PATCH = "apply_patch"
     const val READ_URL = "read_url"
+    const val WEB_SEARCH = "web_search"
     const val FIND_FILES = "find_files"
     const val SPAWN_AGENT = "spawn_agent"
     const val ASK_USER = "ask_user"
@@ -456,6 +457,25 @@ object Tools {
             ),
         ),
         ToolSpec(
+            name = WEB_SEARCH,
+            description = "Search the public web and get result titles, links and short snippets. Use it when the " +
+                "answer depends on current versions, changelogs or pages you cannot guess, then open a promising " +
+                "link with read_url. Local and private addresses never appear. Needs user approval.",
+            parameters = schema(
+                required = listOf("query"),
+                properties = buildJsonObject {
+                    put("query", buildJsonObject {
+                        put("type", "string")
+                        put("description", "Search words, for example: gradle kotlin dsl test task")
+                    })
+                    put("results", buildJsonObject {
+                        put("type", "integer")
+                        put("description", "How many results to return, 1 to 8. Defaults to 6.")
+                    })
+                },
+            ),
+        ),
+        ToolSpec(
             name = SPAWN_AGENT,
             description = "Hand one self-contained question to a helper that reads the project by itself and answers in " +
                 "a single message. Use it for a wide read-only search you do not want to fill this thread with, for " +
@@ -535,7 +555,7 @@ object Tools {
 
     fun requiresApproval(name: String): Boolean =
         name == WRITE_FILE || name == EDIT_FILE || name == RUN_COMMAND ||
-            name == APPLY_PATCH || name == READ_URL || name == START_COMMAND
+            name == APPLY_PATCH || name == READ_URL || name == WEB_SEARCH || name == START_COMMAND
 
     fun approvalTitle(name: String): String = when (name) {
         RUN_COMMAND -> "Run a command?"
@@ -544,6 +564,7 @@ object Tools {
         WRITE_FILE -> "Write a file?"
         APPLY_PATCH -> "Apply this patch?"
         READ_URL -> "Open this link?"
+        WEB_SEARCH -> "Search the web?"
         else -> "Allow action?"
     }
 
@@ -610,6 +631,8 @@ object Tools {
                 if (label.isNullOrBlank()) "Open a link" else "Open $label"
             }
 
+            WEB_SEARCH -> "Search the web for \"${args.string("query")?.take(48) ?: "?"}\""
+
             SPAWN_AGENT -> "Ask a helper: \"${args.string("task")?.take(48) ?: "?"}\""
 
             ASK_USER -> "Ask: \"${args.string("question")?.take(48) ?: "?"}\""
@@ -655,6 +678,8 @@ object Tools {
             APPLY_PATCH -> args.string("patch").orEmpty().take(1200)
 
             READ_URL -> args.string("url").orEmpty()
+
+            WEB_SEARCH -> args.string("query").orEmpty()
 
             else -> ""
         }
@@ -747,6 +772,11 @@ object Tools {
 
                 READ_URL -> readUrlPage(
                     args.string("url") ?: return ToolResult("Missing url argument.", true)
+                )
+
+                WEB_SEARCH -> webSearch(
+                    query = args.string("query") ?: return ToolResult("Missing query argument.", true),
+                    limit = args.int("results") ?: 6,
                 )
 
                 SPAWN_AGENT -> ToolResult(

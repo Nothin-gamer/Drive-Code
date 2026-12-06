@@ -160,6 +160,10 @@ internal fun htmlToText(html: String): String {
     }
 }
 
+/** Strips tags and entities from one fragment of page HTML. */
+internal fun plainText(fragment: String): String =
+    decodeEntities(fragment.replace(TAG, " ")).replace(INLINE_SPACE, " ").trim()
+
 private fun decodeEntities(input: String): String {
     if (!input.contains('&')) return input
     var text = input
