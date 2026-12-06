@@ -111,6 +111,8 @@ data class ChatUiState(
     val lastTurnChanges: List<FileChange> = emptyList(),
     /** Turns that can be undone after this one, within the current session. */
     val undoRemaining: Int = 0,
+    /** Chats open in the tab strip, oldest first. */
+    val openIds: List<String> = emptyList(),
     /** One of those files opened for review, with its two sides. */
     val changePreview: ChangePreview? = null,
     /** Commands this workspace started that are still attached to a log. */
@@ -136,6 +138,7 @@ class ChatController(
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
 
     private val conversations = mutableListOf<Conversation>()
+    private val openChats = mutableListOf<String>()
     private var active: Conversation? = null
     private var settings: AppSettings = store.loadSettings().normalizedPhoneSettings()
     private val phoneHost: RemoteHost by lazy { RemoteHost(this) }
@@ -193,8 +196,13 @@ class ChatController(
         publish()
     }
 
+    /** Opens the chat from the sidebar or a tab; the tab strip keeps the last few. */
     fun selectConversation(id: String) {
         if (_state.value.isStreaming) return
+        if (conversations.none { it.id == id }) return
+        openChats.remove(id)
+        openChats += id
+        while (openChats.size > MAX_OPEN_CHATS) openChats.removeAt(0)
         active = conversations.firstOrNull { it.id == id }
         measureContext()
         _state.update {
@@ -215,10 +223,30 @@ class ChatController(
         publish()
     }
 
+    /** Closes one tab without deleting its chat. */
+    fun closeChatTab(id: String) {
+        if (_state.value.isStreaming) return
+        openChats.remove(id)
+        if (active?.id == id) {
+            active = conversations.firstOrNull { it.id == openChats.lastOrNull() }
+            measureContext()
+            _state.update {
+                it.copy(
+                    lastTurnChanges = emptyList(),
+                    changePreview = null,
+                    queued = null,
+                    showCommands = false,
+                )
+            }
+        }
+        publish()
+    }
+
     fun deleteConversation(id: String) {
         if (_state.value.isStreaming) return
         store.deleteConversation(id)
         conversations.removeAll { it.id == id }
+        openChats.remove(id)
         if (active?.id == id) active = conversations.maxByOrNull { it.updatedAt }
         measureContext()
         _state.update { it.copy(lastTurnChanges = emptyList()) }
@@ -1477,9 +1505,14 @@ class ChatController(
 
     private fun publish() {
         val conversation = active
+        conversation?.id?.takeIf { it.isNotBlank() && it !in openChats }?.let { id ->
+            openChats += id
+            while (openChats.size > MAX_OPEN_CHATS) openChats.removeAt(0)
+        }
         _state.update {
             it.copy(
                 settings = settings,
+                openIds = openChats.toList(),
                 conversations = conversations.sortedByDescending { chat -> chat.updatedAt },
                 activeId = conversation?.id.orEmpty(),
                 messages = conversation?.messages.orEmpty(),
@@ -1505,6 +1538,9 @@ private fun AppSettings.normalizedPhoneSettings(): AppSettings {
         copy(phoneControlPort = port, phoneControlCode = fixedCode)
     }
 }
+
+/** Chats that can share the tab strip before the oldest tab closes. */
+private const val MAX_OPEN_CHATS = 6
 
 /** Share of the window a manual compact leaves for the thread. */
 private const val COMPACT_TARGET_SHARE = 0.5

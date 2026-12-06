@@ -3,6 +3,7 @@ package com.drivecode.app.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -189,6 +191,7 @@ fun DriveCodeApp(controller: ChatController = remember { ChatController() }) {
                             onOpenContext = { showContext = true },
                         )
                         val snapshot = remoteState.snapshot
+                        if (snapshot == null) ChatTabs(state = state, controller = controller)
                         if (remoteState.connected && snapshot != null) {
                             RemotePane(
                                 snapshot = snapshot,
@@ -532,6 +535,62 @@ private fun GlyphRail(
             label = stringResource(Res.string.app_settings),
             onClick = onOpenSettings,
         )
+    }
+}
+
+/** The chats open right now, so switching between two of them takes one tap. */
+@Composable
+private fun ChatTabs(state: ChatUiState, controller: ChatController) {
+    if (state.openIds.size < 2) return
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = Spacing.sm, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xxs),
+    ) {
+        state.openIds.forEach { id ->
+            val chat = state.conversations.firstOrNull { it.id == id } ?: return@forEach
+            val selected = id == state.activeId
+            Surface(
+                color = if (selected) SurfaceRaised else Color.Transparent,
+                shape = RoundedCornerShape(Radius.sm),
+                border = if (selected) BorderStroke(Stroke.hairline, Outline) else null,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = chat.title.ifBlank {
+                            stringResource(Res.string.app_new_chat_title)
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (selected) TextPrimary else TextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .widthIn(max = 180.dp)
+                            .clickable(role = SemanticsRole.Button) {
+                                controller.selectConversation(id)
+                            }
+                            .padding(
+                                start = Spacing.md,
+                                end = Spacing.sm,
+                                top = Spacing.xxs,
+                                bottom = Spacing.xxs,
+                            ),
+                    )
+                    CompactTextAction(
+                        label = "×",
+                        onClick = { controller.closeChatTab(id) },
+                        color = TextSubtle,
+                        style = MaterialTheme.typography.labelLarge,
+                        minTouchWidth = TouchTokens.actionMinSize,
+                        minTouchHeight = TouchTokens.actionMinSize,
+                        visualPadding = PaddingValues(horizontal = Spacing.xs, vertical = Spacing.xxs),
+                    )
+                }
+            }
+        }
     }
 }
 
