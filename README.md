@@ -48,6 +48,24 @@ A project can keep short procedures in `.drivecode/skills/`, one Markdown file p
 
 The same toggle as project instructions turns the skills list on and off, and nothing outside that folder is read.
 
+## MCP tool servers
+
+Settings → Agent tools → **MCP servers** (off by default) reads `.drivecode/mcp.json` from the project root and starts the servers it lists over stdio, using the usual shape:
+
+```json
+{
+  "mcpServers": {
+    "docs": { "command": "npx", "args": ["-y", "some-mcp-server"] },
+    "db": { "command": "node", "args": ["server.js"], "env": { "DB_URL": "..." } }
+  }
+}
+```
+
+- Up to four servers and 48 tools are loaded. Each tool reaches the model as `mcp__<server>__<tool>`, keeps the server's own JSON schema, and carries the server name in its description.
+- Servers start once per folder and stay attached while it is open; leaving the folder, turning the toggle off or closing the app ends them. A server that fails to start costs only its own tools and the turn begins with a one-line `MCP:` note naming it.
+- Every MCP call needs approval and shows its JSON arguments in the card; plan mode leaves these tools out of the request and refuses them if they still arrive. Only read what the config names — nothing else in the folder is started.
+- Android has no process access, so the toggle and the config apply to the desktop app only.
+
 The same panel shows a project profile built from the folder: the build tooling found at its root (Gradle, Node, Cargo, Python, CMake, git and so on), how many files it holds and the top source languages. One line of it goes into the prompt, so the agent knows the stack before its first tool call. It is rebuilt when you change folders.
 
 ## Undo a turn

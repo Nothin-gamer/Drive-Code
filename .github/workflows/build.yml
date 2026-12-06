@@ -37,3 +37,6 @@ jobs:
 
       - name: Compile desktop target
         run: ./gradlew :composeApp:compileKotlinDesktop --no-daemon --stacktrace
+
+      - name: Run desktop tests
+        run: ./gradlew :composeApp:desktopTest --no-daemon --stacktrace

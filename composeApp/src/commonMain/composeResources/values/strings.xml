@@ -134,6 +134,8 @@
     <string name="settings_clear">clear</string>
     <string name="settings_choose_folder">choose folder</string>
     <string name="settings_recent_folders">recent folders</string>
+    <string name="settings_mcp">MCP servers</string>
+    <string name="settings_mcp_desc">Run the tool servers listed in .drivecode/mcp.json in the project folder. Every call asks for approval.</string>
     <string name="settings_max_steps">Max tool steps per turn</string>
     <string name="settings_allowed_commands">Allowed commands</string>
     <string name="settings_allowed_commands_count">%1$d run without asking. Exact command match only; clear the list to be asked again.</string>
@@ -186,6 +188,10 @@
     <string name="context_skills_one">%1$s · in %2$s</string>
     <string name="context_skills_found">%1$d skills in %2$s</string>
     <string name="context_skills_none">no .md files in .drivecode/skills</string>
+    <string name="context_tool_servers">Tool servers</string>
+    <string name="context_tool_servers_connected">%1$s · connected</string>
+    <string name="context_tool_servers_none">off, or no servers in .drivecode/mcp.json</string>
+    <string name="context_tool_servers_failed">%1$s could not start</string>
 
     <!-- Phone connection -->
     <string name="connect_title">Control a computer</string>

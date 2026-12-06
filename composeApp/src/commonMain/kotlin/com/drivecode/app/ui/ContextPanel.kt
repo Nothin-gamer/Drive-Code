@@ -46,6 +46,8 @@ fun ContextPanel(
     instructions: ProjectInstructions?,
     profile: ProjectProfile?,
     skills: ProjectSkills?,
+    mcpServers: List<String>,
+    mcpProblems: List<String>,
     canCompact: Boolean,
     onCompact: () -> Unit,
     onRestore: () -> Unit,
@@ -238,6 +240,37 @@ fun ContextPanel(
                 style = MaterialTheme.typography.bodySmall,
                 color = TextMuted,
             )
+
+            Spacer(Modifier.height(Spacing.md))
+            Text(
+                text = stringResource(Res.string.context_tool_servers),
+                style = sectionTitle,
+                color = TextPrimary,
+            )
+            Spacer(Modifier.height(Spacing.xs))
+            Text(
+                text = if (mcpServers.isEmpty()) {
+                    stringResource(Res.string.context_tool_servers_none)
+                } else {
+                    stringResource(
+                        Res.string.context_tool_servers_connected,
+                        mcpServers.joinToString(", "),
+                    )
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = TextMuted,
+            )
+            if (mcpProblems.isNotEmpty()) {
+                Spacer(Modifier.height(Spacing.xxs))
+                Text(
+                    text = stringResource(
+                        Res.string.context_tool_servers_failed,
+                        mcpProblems.joinToString(" · "),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Danger,
+                )
+            }
         }
     }
 }

@@ -27,11 +27,14 @@ import com.drivecode.app.remote.newPairCode
 import com.drivecode.app.storage.FileStore
 import com.drivecode.app.storage.Store
 import com.drivecode.app.tools.FileChange
+import com.drivecode.app.tools.McpTools
 import com.drivecode.app.tools.RunningCommand
 import com.drivecode.app.tools.ToolResult
 import com.drivecode.app.tools.ToolRunner
 import com.drivecode.app.tools.Tools
 import com.drivecode.app.tools.createToolRunner
+import com.drivecode.app.tools.isMcpTool
+import com.drivecode.app.tools.openMcpTools
 import com.drivecode.app.update.UpdateCheck
 import com.drivecode.app.update.checkForUpdates as checkReleaseFeed
 import kotlinx.coroutines.CancellationException
@@ -99,6 +102,10 @@ data class ChatUiState(
     val projectProfile: ProjectProfile? = null,
     /** Procedures found in the folder's skills folder. */
     val projectSkills: ProjectSkills? = null,
+    /** Tool servers connected for this workspace. */
+    val mcpServers: List<String> = emptyList(),
+    /** Servers that could not start, with the reason. */
+    val mcpProblems: List<String> = emptyList(),
     /** Files the most recent turn changed, still restorable in this session. */
     val lastTurnChanges: List<FileChange> = emptyList(),
     /** Commands this workspace started that are still attached to a log. */
@@ -129,6 +136,8 @@ class ChatController(
     private val phoneHost: RemoteHost by lazy { RemoteHost(this) }
     private var phoneConfig: Triple<Boolean, Int, String>? = null
     private var toolRunner: ToolRunner? = null
+    private var mcp: McpTools? = null
+    private var mcpFor: String? = null
     private var instructions: ProjectInstructions? = null
     private var instructionsFor: String? = null
     private var profile: ProjectProfile? = null
@@ -212,6 +221,9 @@ class ChatController(
     }
 
     fun updateSettings(next: AppSettings) {
+        if (next.workspacePath != settings.workspacePath || next.mcpEnabled != settings.mcpEnabled) {
+            closeMcp()
+        }
         settings = next.normalizedPhoneSettings().withRecentWorkspace(settings.workspacePath)
         store.saveSettings(settings)
         refreshToolRunner()
@@ -660,6 +672,14 @@ class ChatController(
         var conversation = start
         reloadInstructions(force = true)
         reloadSkills(force = true)
+        val mcpProblems = ensureMcpTools()
+        if (mcpProblems.isNotEmpty()) {
+            conversation = withNotice(conversation, "MCP: " + mcpProblems.joinToString(" · "))
+            active = conversation
+            replace(conversation)
+            store.saveConversation(conversation)
+            publish()
+        }
         val planMode = _state.value.planMode
         val basePrompt = effectiveSystemPrompt()
         val prompt = if (planMode) basePrompt + "\n\n" + PLAN_MODE_PROMPT else basePrompt
@@ -668,7 +688,7 @@ class ChatController(
         val specs = when {
             runner == null -> emptyList()
             planMode -> Tools.specs.filterNot { it.name in Tools.changeNames }
-            else -> Tools.specs
+            else -> Tools.specs + mcp?.specs.orEmpty()
         }
         val maxSteps = settings.maxSteps.coerceIn(1, 30)
         var turnAutoApproved = false
@@ -818,12 +838,13 @@ class ChatController(
             for ((index, call) in calls.withIndex()) {
                 // Reads already run together with an earlier call in this step.
                 if (index < batched) continue
-                if (call.name !in Tools.names) {
+                if (call.name !in Tools.names && !isMcpTool(call.name)) {
+                    val available = Tools.names + mcp?.specs.orEmpty().map { it.name }
                     conversation = appendTool(
                         conversation,
                         call,
                         ToolResult(
-                            "Unknown tool \"${call.name}\". Available: ${Tools.names.joinToString(", ")}.",
+                            "Unknown tool \"${call.name}\". Available: ${available.joinToString(", ")}.",
                             true,
                         ),
                     )
@@ -918,8 +939,8 @@ class ChatController(
                     conversation = appendTool(conversation, call, result)
                     continue
                 }
-                // Plan mode never changes the folder, even if a model ignores the tool list.
-                if (planMode && call.name in Tools.changeNames) {
+                // Plan mode never changes the folder or runs outside code.
+                if (planMode && (call.name in Tools.changeNames || isMcpTool(call.name))) {
                     conversation = appendTool(
                         conversation,
                         call,
@@ -929,7 +950,8 @@ class ChatController(
                 }
 
                 val alreadyAllowed = call.name == Tools.RUN_COMMAND && isAllowedCommand(call)
-                if (Tools.requiresApproval(call.name) && !turnAutoApproved && !alreadyAllowed) {
+                val needsApproval = Tools.requiresApproval(call.name) || isMcpTool(call.name)
+                if (needsApproval && !turnAutoApproved && !alreadyAllowed) {
                     val decision = awaitApproval(call)
                     if (!decision.approved) {
                         conversation = appendTool(
@@ -944,7 +966,12 @@ class ChatController(
                 }
 
                 _state.update { it.copy(status = Tools.describe(call) + " ...") }
-                val result = Tools.execute(runner, call)
+                val result = if (isMcpTool(call.name)) {
+                    mcp?.call(call.name, call.argumentsJson)
+                        ?: ToolResult("MCP tools are no longer loaded. Start the turn again.", true)
+                } else {
+                    Tools.execute(runner, call)
+                }
                 _state.update { it.copy(status = "") }
                 if (call.name == Tools.START_COMMAND || call.name == Tools.STOP_COMMAND) {
                     refreshRunningCommands()
@@ -1051,8 +1078,8 @@ class ChatController(
         return appendTool(updated, call, ToolResult(Tools.todoSummary(items)))
     }
 
-    private fun appendNotice(conversation: Conversation, text: String) {
-        val updated = conversation.copy(
+    private fun withNotice(conversation: Conversation, text: String): Conversation =
+        conversation.copy(
             messages = conversation.messages + ChatMessage(
                 id = newId("m"),
                 role = Role.ASSISTANT,
@@ -1061,6 +1088,9 @@ class ChatController(
             ),
             updatedAt = nowMillis(),
         )
+
+    private fun appendNotice(conversation: Conversation, text: String) {
+        val updated = withNotice(conversation, text)
         active = updated
         replace(updated)
         store.saveConversation(updated)
@@ -1070,13 +1100,18 @@ class ChatController(
     private suspend fun awaitApproval(call: ToolCall): ApprovalDecision {
         val deferred = CompletableDeferred<ApprovalDecision>()
         approval = deferred
+        val outsideTool = isMcpTool(call.name)
         _state.update {
             it.copy(
                 pendingApproval = PendingApproval(
                     call = call,
-                    title = Tools.approvalTitle(call.name),
-                    detail = Tools.describe(call),
-                    preview = Tools.preview(call),
+                    title = if (outsideTool) "Use this MCP tool?" else Tools.approvalTitle(call.name),
+                    detail = if (outsideTool) mcpDescription(call.name) else Tools.describe(call),
+                    preview = if (outsideTool) {
+                        call.argumentsJson.take(1200)
+                    } else {
+                        Tools.preview(call)
+                    },
                     canRemember = call.name == Tools.RUN_COMMAND,
                 )
             )
@@ -1190,6 +1225,51 @@ class ChatController(
     private fun refreshToolRunner() {
         toolRunner = if (settings.agentEnabled) createToolRunner(settings.workspacePath) else null
     }
+
+    /** Starts the folder's MCP servers once per workspace; failures come back as text. */
+    private suspend fun ensureMcpTools(): List<String> {
+        if (!settings.mcpEnabled || !settings.agentEnabled) {
+            closeMcp()
+            return emptyList()
+        }
+        val workspace = settings.workspacePath.trim()
+        if (workspace.isNotBlank() && workspace == mcpFor) return emptyList()
+        closeMcp()
+        if (workspace.isBlank()) return emptyList()
+        _state.update { it.copy(status = "Starting MCP servers ...") }
+        val opened = try {
+            openMcpTools(workspace)
+        } catch (error: Throwable) {
+            null
+        } finally {
+            _state.update { it.copy(status = "") }
+        }
+        mcp = opened
+        mcpFor = workspace
+        val problems = opened?.problems.orEmpty()
+        _state.update {
+            it.copy(
+                mcpServers = opened?.servers.orEmpty(),
+                mcpProblems = problems,
+            )
+        }
+        return problems
+    }
+
+    private fun closeMcp() {
+        mcp?.close()
+        mcp = null
+        mcpFor = null
+        _state.update { it.copy(mcpServers = emptyList(), mcpProblems = emptyList()) }
+    }
+
+    private fun mcpDescription(name: String): String = mcp?.specs
+        ?.firstOrNull { it.name == name }
+        ?.description
+        ?.lineSequence()
+        ?.firstOrNull()
+        ?.take(180)
+        ?: name
 
     /** Loads the project's own rules; re-read each turn so edits are picked up. */
     private suspend fun reloadInstructions(force: Boolean) {

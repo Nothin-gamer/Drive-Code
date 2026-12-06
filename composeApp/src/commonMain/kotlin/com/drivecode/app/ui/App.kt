@@ -331,6 +331,8 @@ fun DriveCodeApp(controller: ChatController = remember { ChatController() }) {
                         instructions = state.projectInstructions,
                         profile = state.projectProfile,
                         skills = state.projectSkills,
+                        mcpServers = state.mcpServers,
+                        mcpProblems = state.mcpProblems,
                         canCompact = if (activeSnapshot != null) {
                             activeSnapshot.chatId.isNotBlank() && !activeSnapshot.streaming
                         } else {

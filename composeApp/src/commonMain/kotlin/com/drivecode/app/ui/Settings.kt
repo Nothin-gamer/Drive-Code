@@ -421,6 +421,35 @@ fun SettingsPanel(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(
+                                text = stringResource(Res.string.settings_mcp),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = TextPrimary,
+                            )
+                            Text(
+                                text = stringResource(Res.string.settings_mcp_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextMuted,
+                            )
+                        }
+                        Spacer(Modifier.width(Spacing.md))
+                        Switch(
+                            checked = draft.mcpEnabled,
+                            onCheckedChange = { draft = draft.copy(mcpEnabled = it) },
+                            modifier = Modifier.scale(0.82f),
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = AccentInk,
+                                checkedTrackColor = Accent,
+                                uncheckedThumbColor = TextMuted,
+                                uncheckedTrackColor = SurfaceHover,
+                                uncheckedBorderColor = Outline,
+                            ),
+                        )
+                    }
+
+                    Spacer(Modifier.height(Spacing.md))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
                                 text = stringResource(Res.string.settings_max_steps),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = TextPrimary,

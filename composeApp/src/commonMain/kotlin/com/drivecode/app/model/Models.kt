@@ -147,12 +147,14 @@ data class AppSettings(
     /** Adds the project's own AGENTS.md to the system prompt. */
     val useProjectInstructions: Boolean = true,
     val agentEnabled: Boolean = true,
+    /** Runs the tool servers listed in `.drivecode/mcp.json`; off until asked for. */
+    val mcpEnabled: Boolean = false,
     val workspacePath: String = "",
     val recentWorkspaces: List<String> = emptyList(),
     val maxSteps: Int = 12,
     /** Exact command lines that run without asking again. */
     val allowedCommands: List<String> = emptyList(),
-    /** 0 keeps the per-model default; anything else is the window used for the meter. */
+    /** 0 uses the 1M default; anything else is the window used for the meter. */
     val contextLimit: Int = 0,
     val phoneControlEnabled: Boolean = false,
     val phoneControlPort: Int = DEFAULT_REMOTE_PORT,
