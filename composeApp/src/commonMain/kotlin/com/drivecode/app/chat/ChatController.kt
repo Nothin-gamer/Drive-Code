@@ -26,6 +26,7 @@ import com.drivecode.app.remote.RemoteHostStatus
 import com.drivecode.app.remote.newPairCode
 import com.drivecode.app.storage.FileStore
 import com.drivecode.app.storage.Store
+import com.drivecode.app.tools.ChangePreview
 import com.drivecode.app.tools.FileChange
 import com.drivecode.app.tools.McpTools
 import com.drivecode.app.tools.RunningCommand
@@ -108,6 +109,8 @@ data class ChatUiState(
     val mcpProblems: List<String> = emptyList(),
     /** Files the most recent turn changed, still restorable in this session. */
     val lastTurnChanges: List<FileChange> = emptyList(),
+    /** One of those files opened for review, with its two sides. */
+    val changePreview: ChangePreview? = null,
     /** Commands this workspace started that are still attached to a log. */
     val runningCommands: List<RunningCommand> = emptyList(),
     /** Plan the agent reported for the open chat. */
@@ -330,7 +333,7 @@ class ChatController(
     fun undoLastTurn() {
         val runner = toolRunner ?: return
         if (_state.value.isStreaming || _state.value.lastTurnChanges.isEmpty()) return
-        _state.update { it.copy(lastTurnChanges = emptyList()) }
+        _state.update { it.copy(lastTurnChanges = emptyList(), changePreview = null) }
         scope.launch {
             val restored = runner.undoChanges()
             val conversation = active ?: return@launch
@@ -341,6 +344,18 @@ class ChatController(
                 "Restored ${restored.size} files from the last turn."
             }
             appendNotice(conversation, label)
+        }
+    }
+
+    /** Opens the two sides of one file the last turn changed, for review. */
+    fun reviewChange(path: String) {
+        val preview = toolRunner?.previewChange(path) ?: return
+        _state.update { it.copy(changePreview = preview) }
+    }
+
+    fun closeChangePreview() {
+        if (_state.value.changePreview != null) {
+            _state.update { it.copy(changePreview = null) }
         }
     }
 
@@ -602,7 +617,13 @@ class ChatController(
         toolRunner?.beginTurn()
         turnGuard = TurnGuard()
         _state.update {
-            it.copy(error = null, isStreaming = true, status = "", lastTurnChanges = emptyList())
+            it.copy(
+                error = null,
+                isStreaming = true,
+                status = "",
+                lastTurnChanges = emptyList(),
+                changePreview = null,
+            )
         }
         publish()
 

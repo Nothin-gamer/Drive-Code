@@ -309,7 +309,11 @@ private fun BottomArea(
             }
 
             if (!state.isStreaming && state.lastTurnChanges.isNotEmpty()) {
-                TurnChangesBar(changes = state.lastTurnChanges, onUndo = controller::undoLastTurn)
+                TurnChangesBar(
+                    changes = state.lastTurnChanges,
+                    onUndo = controller::undoLastTurn,
+                    onOpen = controller::reviewChange,
+                )
                 Spacer(Modifier.height(Spacing.sm))
             }
 
@@ -492,7 +496,11 @@ private val PLAN_MARKER_WIDTH = 14.dp
 
 /** What the last turn changed, with the one action that matters after a bad edit. */
 @Composable
-private fun TurnChangesBar(changes: List<FileChange>, onUndo: () -> Unit) {
+private fun TurnChangesBar(
+    changes: List<FileChange>,
+    onUndo: () -> Unit,
+    onOpen: (String) -> Unit,
+) {
     val added = changes.sumOf { it.added }
     val removed = changes.sumOf { it.removed }
     val title = if (changes.size == 1) {
@@ -500,8 +508,6 @@ private fun TurnChangesBar(changes: List<FileChange>, onUndo: () -> Unit) {
     } else {
         stringResource(Res.string.chat_turn_changes_many, changes.size, added, removed)
     }
-    val files = changes.take(2).joinToString(" · ") { it.path } +
-        if (changes.size > 2) " …" else ""
 
     Surface(
         color = SurfaceRaised,
@@ -509,36 +515,58 @@ private fun TurnChangesBar(changes: List<FileChange>, onUndo: () -> Unit) {
         border = BorderStroke(Stroke.hairline, Outline),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(
-            Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
+        Column(Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.labelMedium,
                     color = TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
-                Text(
-                    text = files,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextSubtle,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                Spacer(Modifier.width(Spacing.sm))
+                CompactTextAction(
+                    label = stringResource(Res.string.chat_undo_turn),
+                    onClick = onUndo,
+                    color = Accent,
+                    style = MaterialTheme.typography.labelMedium,
+                    minTouchWidth = TouchTokens.actionMinSize,
+                    minTouchHeight = TouchTokens.actionMinSize,
+                    visualPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xs),
                 )
             }
-            Spacer(Modifier.width(Spacing.sm))
-            CompactTextAction(
-                label = stringResource(Res.string.chat_undo_turn),
-                onClick = onUndo,
-                color = Accent,
-                style = MaterialTheme.typography.labelMedium,
-                minTouchWidth = TouchTokens.actionMinSize,
-                minTouchHeight = TouchTokens.actionMinSize,
-                visualPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xs),
-            )
+            changes.take(4).forEach { change ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = if (isTouchPlatform) TouchTokens.actionMinSize else 24.dp)
+                        .clickable(role = SemanticsRole.Button) { onOpen(change.path) },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = change.path,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSubtle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = "+${change.added} −${change.removed}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextMuted,
+                        maxLines = 1,
+                    )
+                }
+            }
+            if (changes.size > 4) {
+                Text(
+                    text = stringResource(Res.string.chat_turn_changes_rest, changes.size - 4),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSubtle,
+                )
+            }
         }
     }
 }

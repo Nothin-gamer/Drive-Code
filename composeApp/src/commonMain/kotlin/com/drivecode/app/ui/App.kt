@@ -354,6 +354,27 @@ fun DriveCodeApp(controller: ChatController = remember { ChatController() }) {
                     )
                 }
             }
+
+            state.changePreview?.let { preview ->
+                Box(Modifier.fillMaxSize().imePadding()) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.64f))
+                            .clickable { controller.closeChangePreview() }
+                    )
+                    ChangePreviewPanel(
+                        preview = preview,
+                        onClose = { controller.closeChangePreview() },
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .fillMaxWidth(0.94f)
+                            .widthIn(max = 760.dp)
+                            .fillMaxHeight(0.84f)
+                            .padding(vertical = Spacing.xxl),
+                    )
+                }
+            }
         }
     }
 }

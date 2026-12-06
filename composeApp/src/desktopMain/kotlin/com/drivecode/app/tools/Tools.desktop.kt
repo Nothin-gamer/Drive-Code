@@ -26,6 +26,7 @@ private class DesktopToolRunner(override val root: String) : ToolRunner {
 
     /** Content each file had when this turn first touched it; null means it did not exist. */
     private val turnSnapshots = LinkedHashMap<String, String?>()
+    private val MAX_PREVIEW_BYTES = 400_000L
     private val turnEdits = mutableListOf<FileChange>()
 
     private val skippedFolders = setOf(
@@ -520,6 +521,17 @@ private class DesktopToolRunner(override val root: String) : ToolRunner {
     }
 
     override fun turnChanges(): List<FileChange> = turnEdits.sortedBy { it.path }
+
+    override fun previewChange(path: String): ChangePreview? {
+        if (!turnSnapshots.containsKey(path)) return null
+        val file = runCatching { resolve(path) }.getOrNull()
+        val after = file
+            ?.takeIf { it.isFile && it.length() <= MAX_PREVIEW_BYTES }
+            ?.let { runCatching { it.readText() }.getOrNull() }
+        val before = turnSnapshots[path]
+        if (before == null && after == null) return null
+        return ChangePreview(path = path, before = before, after = after)
+    }
 
     override suspend fun undoChanges(): List<FileChange> = withContext(Dispatchers.IO) {
         val restored = turnEdits.toList()

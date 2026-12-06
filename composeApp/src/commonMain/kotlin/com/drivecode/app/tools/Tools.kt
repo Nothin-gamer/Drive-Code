@@ -28,6 +28,13 @@ data class FileChange(
     val created: Boolean,
 )
 
+/** A file as it was before the turn and as it is now, used for review. */
+data class ChangePreview(
+    val path: String,
+    val before: String?,
+    val after: String?,
+)
+
 /** A command kept alive after the step that started it, for its later output. */
 data class RunningCommand(
     val id: String,
@@ -98,6 +105,9 @@ interface ToolRunner {
 
     /** Puts every file changed since [beginTurn] back as it was. */
     suspend fun undoChanges(): List<FileChange> = emptyList()
+
+    /** The two sides of a file this turn changed, or null when it cannot be shown. */
+    fun previewChange(path: String): ChangePreview? = null
 }
 
 /** Returns null when the platform cannot give project access (Android). */
