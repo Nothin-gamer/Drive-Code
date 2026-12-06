@@ -120,7 +120,7 @@
     <string name="settings_test_no_models">The endpoint answered but listed no models. Send a message to check the model name.</string>
     <string name="settings_context_window">context window</string>
     <string name="settings_auto">auto · %1$s</string>
-    <string name="settings_context_help">Auto uses %1$s tokens for this model. Older tool output is shortened first, then the oldest turns are left out of the request.</string>
+    <string name="settings_context_help">Auto uses %1$s tokens. Older tool output is shortened first, then the oldest turns are left out of the request.</string>
     <string name="settings_system_prompt">system prompt</string>
     <string name="settings_reset">reset</string>
     <string name="settings_system_hint">How the assistant should behave</string>

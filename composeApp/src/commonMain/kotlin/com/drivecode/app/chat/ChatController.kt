@@ -1243,7 +1243,7 @@ class ChatController(
     private fun resolvedLimit(): Int {
         val override = settings.contextLimit
         if (override in 1_000..2_000_000) return override
-        return ContextWindow.limitFor(settings.provider, settings.credential().model)
+        return ContextWindow.AUTO_LIMIT
     }
 
     /** Re-measures the stored thread so the meter matches the next request. */

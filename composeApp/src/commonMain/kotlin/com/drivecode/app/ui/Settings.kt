@@ -249,7 +249,7 @@ fun SettingsPanel(
                     }
                 }
 
-                val autoLimit = ContextWindow.limitFor(draft.provider, credential.model)
+                val autoLimit = ContextWindow.AUTO_LIMIT
                 Spacer(Modifier.height(if (isTouchPlatform) Spacing.xs else Spacing.md))
                 CompactField(
                     label = stringResource(Res.string.settings_context_window),

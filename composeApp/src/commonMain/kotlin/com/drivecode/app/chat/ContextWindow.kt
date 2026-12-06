@@ -1,7 +1,6 @@
 package com.drivecode.app.chat
 
 import com.drivecode.app.model.ChatMessage
-import com.drivecode.app.model.ProviderKind
 import com.drivecode.app.model.Role
 
 /**
@@ -55,6 +54,9 @@ object ContextWindow {
     /** Tokens left for the reply so the request itself does not hit the ceiling. */
     const val RESERVE_TOKENS = 8_000
 
+    /** Window used when Settings leaves the field empty: one million tokens. */
+    const val AUTO_LIMIT = 1_000_000
+
     private const val MIN_BUDGET = 2_000
     private const val RECENT_TOOL_KEEP = 4
     private const val STUB_AFTER_CHARS = 400
@@ -71,24 +73,6 @@ object ContextWindow {
             total += estimateTokens(call.name) + estimateTokens(call.argumentsJson)
         }
         return total + 4
-    }
-
-    /** Window size for a provider/model when the user has not set one. */
-    fun limitFor(provider: ProviderKind, model: String): Int {
-        val name = model.lowercase()
-        return when (provider) {
-            ProviderKind.OPENAI -> when {
-                name.contains("gpt-4.1") -> 1_047_576
-                name.contains("gpt-4o") || name.contains("gpt-4") -> 128_000
-                name.contains("o3") || name.contains("o4") -> 200_000
-                name.contains("qwen") -> 32_768
-                name.contains("llama") -> 131_072
-                else -> 128_000
-            }
-
-            ProviderKind.GEMINI -> 1_048_576
-            ProviderKind.ANTHROPIC -> 200_000
-        }
     }
 
     fun build(
