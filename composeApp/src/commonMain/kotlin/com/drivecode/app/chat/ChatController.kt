@@ -27,6 +27,7 @@ import com.drivecode.app.remote.newPairCode
 import com.drivecode.app.storage.FileStore
 import com.drivecode.app.storage.Store
 import com.drivecode.app.tools.FileChange
+import com.drivecode.app.tools.RunningCommand
 import com.drivecode.app.tools.ToolResult
 import com.drivecode.app.tools.ToolRunner
 import com.drivecode.app.tools.Tools
@@ -43,6 +44,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -99,6 +101,8 @@ data class ChatUiState(
     val projectSkills: ProjectSkills? = null,
     /** Files the most recent turn changed, still restorable in this session. */
     val lastTurnChanges: List<FileChange> = emptyList(),
+    /** Commands this workspace started that are still attached to a log. */
+    val runningCommands: List<RunningCommand> = emptyList(),
     /** Plan the agent reported for the open chat. */
     val todos: List<TodoItem> = emptyList(),
     /** Follow-up typed mid-turn, waiting for the current turn to finish. */
@@ -150,6 +154,12 @@ class ChatController(
             reloadProfile()
             measureContext()
             publish()
+        }
+        scope.launch {
+            while (true) {
+                delay(2_500)
+                refreshRunningCommands()
+            }
         }
     }
 
@@ -286,6 +296,22 @@ class ChatController(
             it.copy(isStreaming = false, pendingApproval = null, pendingQuestion = null, status = "")
         }
         publish()
+    }
+
+    /** Ends a server or watch build the agent started, from its row above the composer. */
+    fun stopBackgroundCommand(id: String) {
+        val runner = toolRunner ?: return
+        scope.launch {
+            runner.stopCommand(id)
+            refreshRunningCommands()
+        }
+    }
+
+    /** Keeps the composer row matching the sessions the runner still holds. */
+    private fun refreshRunningCommands() {
+        val list = toolRunner?.runningCommands().orEmpty()
+        if (list == _state.value.runningCommands) return
+        _state.update { it.copy(runningCommands = list) }
     }
 
     /** Puts back every file the last turn wrote, while this session still holds it. */
@@ -583,6 +609,7 @@ class ChatController(
                 }
             } finally {
                 val changes = toolRunner?.turnChanges().orEmpty()
+                val sessions = toolRunner?.runningCommands().orEmpty()
                 _state.update {
                     it.copy(
                         isStreaming = false,
@@ -590,6 +617,7 @@ class ChatController(
                         pendingQuestion = null,
                         status = "",
                         lastTurnChanges = changes,
+                        runningCommands = sessions,
                     )
                 }
                 approval = null
@@ -918,6 +946,9 @@ class ChatController(
                 _state.update { it.copy(status = Tools.describe(call) + " ...") }
                 val result = Tools.execute(runner, call)
                 _state.update { it.copy(status = "") }
+                if (call.name == Tools.START_COMMAND || call.name == Tools.STOP_COMMAND) {
+                    refreshRunningCommands()
+                }
                 conversation = appendTool(conversation, call, result)
             }
         }

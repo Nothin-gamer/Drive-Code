@@ -8,10 +8,14 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 actual fun createToolRunner(workspace: String): ToolRunner? {
-    if (workspace.isBlank()) return null
-    val dir = File(workspace)
-    if (!dir.isDirectory) return null
-    return DesktopToolRunner(dir.canonicalPath)
+    val dir = File(workspace).takeIf { workspace.isNotBlank() && it.isDirectory }
+    if (dir == null) {
+        BackgroundCommands.stopAll()
+        return null
+    }
+    val root = dir.canonicalPath
+    BackgroundCommands.stopOutside(root)
+    return DesktopToolRunner(root)
 }
 
 private class DesktopToolRunner(override val root: String) : ToolRunner {
@@ -534,6 +538,20 @@ private class DesktopToolRunner(override val root: String) : ToolRunner {
         turnEdits.clear()
         restored
     }
+
+    override suspend fun startCommand(command: String): ToolResult = withContext(Dispatchers.IO) {
+        BackgroundCommands.start(rootDir, root, command)
+    }
+
+    override suspend fun commandOutput(id: String, lines: Int): ToolResult = withContext(Dispatchers.IO) {
+        BackgroundCommands.read(root, id, lines)
+    }
+
+    override suspend fun stopCommand(id: String): ToolResult = withContext(Dispatchers.IO) {
+        BackgroundCommands.stop(root, id)
+    }
+
+    override fun runningCommands(): List<RunningCommand> = BackgroundCommands.running(root)
 
     override suspend fun runCommand(command: String): ToolResult = withContext(Dispatchers.IO) {
         val windows = System.getProperty("os.name").orEmpty().lowercase().contains("win")

@@ -75,6 +75,7 @@ import com.drivecode.app.platform.isTouchPlatform
 import com.drivecode.app.platform.readClipboardImage
 import com.drivecode.app.platform.rememberImagePicker
 import com.drivecode.app.tools.FileChange
+import com.drivecode.app.tools.RunningCommand
 import com.drivecode.app.util.formatBytes
 import org.jetbrains.compose.resources.stringResource
 import com.drivecode.app.platform.supportsAgentTools
@@ -286,6 +287,14 @@ private fun BottomArea(
 
             if (!state.isStreaming && state.lastTurnChanges.isNotEmpty()) {
                 TurnChangesBar(changes = state.lastTurnChanges, onUndo = controller::undoLastTurn)
+                Spacer(Modifier.height(Spacing.sm))
+            }
+
+            if (state.runningCommands.isNotEmpty()) {
+                BackgroundBar(
+                    commands = state.runningCommands,
+                    onStop = controller::stopBackgroundCommand,
+                )
                 Spacer(Modifier.height(Spacing.sm))
             }
 
@@ -507,6 +516,53 @@ private fun TurnChangesBar(changes: List<FileChange>, onUndo: () -> Unit) {
                 minTouchHeight = TouchTokens.actionMinSize,
                 visualPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xs),
             )
+        }
+    }
+}
+
+/** Servers, watch builds and other long jobs the agent left running, each with a way out. */
+@Composable
+private fun BackgroundBar(commands: List<RunningCommand>, onStop: (String) -> Unit) {
+    Surface(
+        color = SurfaceRaised,
+        shape = RoundedCornerShape(Radius.sm),
+        border = BorderStroke(Stroke.hairline, Outline),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs)) {
+            commands.forEach { command ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(Res.string.chat_background_running, command.id),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = command.command,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSubtle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Spacer(Modifier.width(Spacing.sm))
+                    CompactTextAction(
+                        label = stringResource(Res.string.chat_background_stop),
+                        onClick = { onStop(command.id) },
+                        color = Accent,
+                        style = MaterialTheme.typography.labelMedium,
+                        minTouchWidth = TouchTokens.actionMinSize,
+                        minTouchHeight = TouchTokens.actionMinSize,
+                        visualPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xs),
+                    )
+                }
+            }
         }
     }
 }

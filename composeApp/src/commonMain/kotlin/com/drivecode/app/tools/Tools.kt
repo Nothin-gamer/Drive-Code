@@ -28,6 +28,12 @@ data class FileChange(
     val created: Boolean,
 )
 
+/** A command kept alive after the step that started it, for its later output. */
+data class RunningCommand(
+    val id: String,
+    val command: String,
+)
+
 /** Project-scoped file and shell access. Every path resolves inside [root]. */
 interface ToolRunner {
     val root: String
@@ -61,7 +67,24 @@ interface ToolRunner {
     ): ToolResult
 
     suspend fun writeFile(path: String, content: String): ToolResult
+
+    /** Runs a command to completion with a time limit. */
     suspend fun runCommand(command: String): ToolResult
+
+    /** Starts a command that keeps running after this call returns, e.g. a dev server. */
+    suspend fun startCommand(command: String): ToolResult =
+        ToolResult("Background commands are not available in this build.", true)
+
+    /** Newest output of a command started with [startCommand]. */
+    suspend fun commandOutput(id: String, lines: Int = 80): ToolResult =
+        ToolResult("Background commands are not available in this build.", true)
+
+    /** Ends a command started with [startCommand]. */
+    suspend fun stopCommand(id: String): ToolResult =
+        ToolResult("Background commands are not available in this build.", true)
+
+    /** Commands started from this workspace that have not been ended yet. */
+    fun runningCommands(): List<RunningCommand> = emptyList()
 
     /** Applies a multi-file patch in one go; refused by default where files cannot be written. */
     suspend fun applyPatch(patch: String): ToolResult =
@@ -91,6 +114,9 @@ object Tools {
     const val EDIT_FILE = "edit_file"
     const val WRITE_FILE = "write_file"
     const val RUN_COMMAND = "run_command"
+    const val START_COMMAND = "start_command"
+    const val COMMAND_OUTPUT = "command_output"
+    const val STOP_COMMAND = "stop_command"
     const val WRITE_TODOS = "write_todos"
     const val APPLY_PATCH = "apply_patch"
     const val READ_URL = "read_url"
@@ -320,13 +346,63 @@ object Tools {
         ),
         ToolSpec(
             name = RUN_COMMAND,
-            description = "Run a shell command in the project root and return its output. Needs user approval.",
+            description = "Run a shell command in the project root and return its output. Needs user approval. " +
+                "It is killed after 180 seconds, so start a server, watch build or anything that keeps " +
+                "running with start_command instead.",
             parameters = schema(
                 required = listOf("command"),
                 properties = buildJsonObject {
                     put("command", buildJsonObject {
                         put("type", "string")
                         put("description", "Command line to run, for example a build or test command.")
+                    })
+                },
+            ),
+        ),
+        ToolSpec(
+            name = START_COMMAND,
+            description = "Start a long-running command in the project root and return its id: a dev server, a " +
+                "watch build, or a test suite that takes minutes. It keeps running after this step ends. Read " +
+                "what it printed with command_output and end it with stop_command. Needs user approval. Use " +
+                "run_command for anything that finishes on its own.",
+            parameters = schema(
+                required = listOf("command"),
+                properties = buildJsonObject {
+                    put("command", buildJsonObject {
+                        put("type", "string")
+                        put("description", "Command line to start, for example a dev server or watch build.")
+                    })
+                },
+            ),
+        ),
+        ToolSpec(
+            name = COMMAND_OUTPUT,
+            description = "Read what a background command printed: the newest lines, whether it is still running, " +
+                "and its exit code once it has finished. The id comes from start_command.",
+            parameters = schema(
+                required = listOf("id"),
+                properties = buildJsonObject {
+                    put("id", buildJsonObject {
+                        put("type", "string")
+                        put("description", "Session id returned by start_command, for example c1.")
+                    })
+                    put("lines", buildJsonObject {
+                        put("type", "integer")
+                        put("description", "How many trailing lines to return, 20 to 300. Defaults to 80.")
+                    })
+                },
+            ),
+        ),
+        ToolSpec(
+            name = STOP_COMMAND,
+            description = "Stop a command started with start_command, such as a dev server or watch build. " +
+                "Returns the last lines it printed so the reason it was stopped is not lost.",
+            parameters = schema(
+                required = listOf("id"),
+                properties = buildJsonObject {
+                    put("id", buildJsonObject {
+                        put("type", "string")
+                        put("description", "Session id returned by start_command.")
                     })
                 },
             ),
@@ -435,14 +511,16 @@ object Tools {
     val readOnlySpecs: List<ToolSpec> = specs.filter { it.name in readOnlyNames }
 
     /** Tools that change the folder or run something; plan mode leaves them out. */
-    val changeNames: Set<String> = linkedSetOf(EDIT_FILE, WRITE_FILE, APPLY_PATCH, RUN_COMMAND)
+    val changeNames: Set<String> =
+        linkedSetOf(EDIT_FILE, WRITE_FILE, APPLY_PATCH, RUN_COMMAND, START_COMMAND)
 
     fun requiresApproval(name: String): Boolean =
         name == WRITE_FILE || name == EDIT_FILE || name == RUN_COMMAND ||
-            name == APPLY_PATCH || name == READ_URL
+            name == APPLY_PATCH || name == READ_URL || name == START_COMMAND
 
     fun approvalTitle(name: String): String = when (name) {
         RUN_COMMAND -> "Run a command?"
+        START_COMMAND -> "Start a background command?"
         EDIT_FILE -> "Edit a file?"
         WRITE_FILE -> "Write a file?"
         APPLY_PATCH -> "Apply this patch?"
@@ -493,6 +571,12 @@ object Tools {
             }
 
             RUN_COMMAND -> "Run: ${args.string("command") ?: "?"}"
+
+            START_COMMAND -> "Start: ${args.string("command") ?: "?"}"
+
+            COMMAND_OUTPUT -> "Read output of ${args.string("id") ?: "?"}"
+
+            STOP_COMMAND -> "Stop ${args.string("id") ?: "?"}"
             WRITE_TODOS -> {
                 val items = todoItems(call)
                 val done = items.count { it.isDone }
@@ -529,7 +613,7 @@ object Tools {
     fun preview(call: ToolCall): String {
         val args = argsOf(call)
         return when (call.name) {
-            RUN_COMMAND -> args.string("command").orEmpty()
+            RUN_COMMAND, START_COMMAND -> args.string("command").orEmpty()
             EDIT_FILE -> {
                 val oldText = args.string("old_text").orEmpty()
                 val newText = args.string("new_text").orEmpty()
@@ -619,6 +703,19 @@ object Tools {
                 WRITE_FILE -> runner.writeFile(
                     path = args.string("path") ?: return ToolResult("Missing path argument.", true),
                     content = args.string("content") ?: "",
+                )
+
+                START_COMMAND -> runner.startCommand(
+                    args.string("command") ?: return ToolResult("Missing command argument.", true),
+                )
+
+                COMMAND_OUTPUT -> runner.commandOutput(
+                    args.string("id") ?: return ToolResult("Missing id argument.", true),
+                    lines = args.int("lines") ?: 80,
+                )
+
+                STOP_COMMAND -> runner.stopCommand(
+                    args.string("id") ?: return ToolResult("Missing id argument.", true),
                 )
 
                 RUN_COMMAND -> runner.runCommand(

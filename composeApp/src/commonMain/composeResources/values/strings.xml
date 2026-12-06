@@ -24,6 +24,8 @@
     <string name="chat_turn_changes_one">1 file changed · +%1$d −%2$d</string>
     <string name="chat_turn_changes_many">%1$d files changed · +%2$d −%3$d</string>
     <string name="chat_undo_turn">undo</string>
+    <string name="chat_background_running">%1$s · running</string>
+    <string name="chat_background_stop">stop</string>
     <string name="chat_queue">queue</string>
     <string name="chat_send_now">send now</string>
     <string name="chat_queued_waiting">queued · sends when this turn ends</string>
