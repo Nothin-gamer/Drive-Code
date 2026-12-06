@@ -101,6 +101,10 @@ class OpenAiProvider(
                 if (text.isNotEmpty()) emit(LlmEvent.Text(text))
             }
 
+            (delta.string("reasoning_content") ?: delta.string("reasoning"))?.let { text ->
+                if (text.isNotEmpty()) emit(LlmEvent.Reasoning(text))
+            }
+
             delta["tool_calls"]?.let { element ->
                 val array = runCatching { element.jsonArray }.getOrNull() ?: return@let
                 array.forEach { item ->

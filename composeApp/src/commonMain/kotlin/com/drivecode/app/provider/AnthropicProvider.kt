@@ -91,6 +91,11 @@ class AnthropicProvider(
                             val partial = delta.string("partial_json") ?: ""
                             calls.getOrPut(index) { AnthropicCallAccumulator() }.arguments.append(partial)
                         }
+
+                        "thinking_delta" -> {
+                            val thought = delta.string("thinking") ?: ""
+                            if (thought.isNotEmpty()) emit(LlmEvent.Reasoning(thought))
+                        }
                     }
                 }
 

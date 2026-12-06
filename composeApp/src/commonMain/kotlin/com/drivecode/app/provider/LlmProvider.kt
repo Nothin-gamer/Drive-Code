@@ -31,6 +31,9 @@ data class LlmRequest(
 
 sealed interface LlmEvent {
     data class Text(val delta: String) : LlmEvent
+
+    /** A model's private reasoning, shown to the reader but never sent back. */
+    data class Reasoning(val delta: String) : LlmEvent
     data class ToolCalls(val calls: List<ToolCall>) : LlmEvent
     data class Retry(val attempt: Int, val seconds: Long) : LlmEvent
     data class Usage(

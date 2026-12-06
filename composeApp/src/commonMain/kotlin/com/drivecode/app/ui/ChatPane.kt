@@ -917,6 +917,54 @@ private fun Composer(
     }
 }
 
+/** A model's own notes, folded away until the reader asks for them. */
+@Composable
+private fun ReasoningBlock(text: String, streaming: Boolean) {
+    var open by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(bottom = Spacing.xs)) {
+        Row(
+            Modifier
+                .heightIn(min = if (isTouchPlatform) TouchTokens.actionMinSize else 24.dp)
+                .clickable(role = SemanticsRole.Button) { open = !open },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = if (streaming) {
+                    stringResource(Res.string.chat_thinking)
+                } else {
+                    stringResource(Res.string.chat_reasoning)
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSubtle,
+            )
+            Spacer(Modifier.width(Spacing.xs))
+            Text(
+                text = if (open) "▾" else "▸",
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSubtle,
+            )
+        }
+        if (open) {
+            Surface(
+                color = SurfaceRaised,
+                shape = RoundedCornerShape(Radius.sm),
+                border = BorderStroke(Stroke.hairline, OutlineSubtle),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = text,
+                    style = CodeTypography.codeSmall,
+                    color = TextMuted,
+                    modifier = Modifier
+                        .heightIn(max = 240.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(Spacing.md),
+                )
+            }
+        }
+    }
+}
+
 /** Quick model switch under the composer, fed by the provider's own list. */
 @Composable
 private fun ModelPickerPanel(
@@ -1310,6 +1358,12 @@ private fun MessageRow(
                 }
 
                 Column(Modifier.fillMaxWidth()) {
+                    if (message.reasoning.isNotBlank()) {
+                        ReasoningBlock(
+                            text = message.reasoning,
+                            streaming = streaming,
+                        )
+                    }
                     if (message.content.isNotBlank()) {
                         MarkdownText(message.content, Modifier.fillMaxWidth())
                     }

@@ -7,7 +7,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -93,8 +95,12 @@ class GeminiProvider(
 
             parts.forEach { part ->
                 val obj = part.jsonObject
+                val thought = obj["thought"]
+                    ?.let { (it as? JsonPrimitive)?.booleanOrNull } == true
                 obj.string("text")?.let { text ->
-                    if (text.isNotEmpty()) emit(LlmEvent.Text(text))
+                    if (text.isNotEmpty()) {
+                        emit(if (thought) LlmEvent.Reasoning(text) else LlmEvent.Text(text))
+                    }
                 }
                 obj["functionCall"]?.jsonObject?.let { call ->
                     val name = call.string("name") ?: return@forEach

@@ -35,6 +35,8 @@ data class ChatMessage(
     val id: String,
     val role: Role,
     val content: String = "",
+    /** Reasoning a model streamed for this message, kept for reading only. */
+    val reasoning: String = "",
     val images: List<ImageAttachment> = emptyList(),
     val toolCalls: List<ToolCall> = emptyList(),
     val toolCallId: String? = null,

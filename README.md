@@ -18,6 +18,8 @@ Responses stream over SSE. A reply the provider cut at its output limit is conti
 
 Anthropic requests mark the system prompt and the newest two turns for prompt caching, so later steps of a long thread read the shared prefix from the cache. Cached and cache-writing tokens are counted as input tokens, so the context panel reports the full window the provider charged for.
 
+Reasoning a provider streams (`reasoning_content` from OpenAI-compatible gateways, `thought` parts from Gemini, thinking blocks from Anthropic) is kept on the message and shown folded under the answer as `reasoning`. It is for reading only and is never sent back to the model.
+
 ## Agent tools (desktop only)
 
 Settings → toggle "Agent tools" and pick a workspace folder. Available tools:

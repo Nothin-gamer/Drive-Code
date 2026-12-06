@@ -57,6 +57,7 @@
     <string name="chat_stop">stop</string>
     <string name="chat_send">send</string>
     <string name="chat_thinking">thinking...</string>
+    <string name="chat_reasoning">reasoning</string>
     <string name="chat_working_for">Working for %1$s</string>
     <string name="chat_plan_chip">Plan</string>
     <string name="chat_local">Local</string>

@@ -838,6 +838,7 @@ class ChatController(
             publish()
 
             val text = StringBuilder()
+            val reasoning = StringBuilder()
             val calls = mutableListOf<ToolCall>()
 
             val archived = conversation.compactedMessages.coerceIn(0, conversation.messages.size)
@@ -894,6 +895,15 @@ class ChatController(
                         if (_state.value.status.isNotEmpty()) {
                             _state.update { it.copy(status = "") }
                         }
+                        publish()
+                    }
+
+                    is LlmEvent.Reasoning -> {
+                        reasoning.append(event.delta)
+                        conversation = conversation.replaceLast(
+                            placeholder.copy(reasoning = reasoning.toString())
+                        )
+                        active = conversation
                         publish()
                     }
 
@@ -998,7 +1008,11 @@ class ChatController(
             }
 
             conversation = conversation.replaceLast(
-                placeholder.copy(content = text.toString(), toolCalls = calls)
+                placeholder.copy(
+                    content = text.toString(),
+                    reasoning = reasoning.toString(),
+                    toolCalls = calls,
+                )
             )
             active = conversation
             replace(conversation)
