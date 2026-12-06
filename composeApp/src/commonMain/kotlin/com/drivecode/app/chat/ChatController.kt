@@ -8,6 +8,7 @@ import com.drivecode.app.provider.testProviderConnection
 import com.drivecode.app.model.AppSettings
 import com.drivecode.app.model.ChatMessage
 import com.drivecode.app.model.Conversation
+import com.drivecode.app.model.Credential
 import com.drivecode.app.model.ImageAttachment
 import com.drivecode.app.model.MAX_IMAGE_BASE64
 import com.drivecode.app.model.MAX_IMAGES_PER_MESSAGE
@@ -113,6 +114,12 @@ data class ChatUiState(
     val undoRemaining: Int = 0,
     /** Chats open in the tab strip, oldest first. */
     val openIds: List<String> = emptyList(),
+    /** The model list under the composer is open. */
+    val modelPicker: Boolean = false,
+    /** Models the provider listed, kept while the key and endpoint stay the same. */
+    val availableModels: List<String> = emptyList(),
+    val modelsLoading: Boolean = false,
+    val modelsError: String? = null,
     /** One of those files opened for review, with its two sides. */
     val changePreview: ChangePreview? = null,
     /** Commands this workspace started that are still attached to a log. */
@@ -150,6 +157,7 @@ class ChatController(
     private var instructionsFor: String? = null
     private var profile: ProjectProfile? = null
     private var profileFor: String? = null
+    private var modelsFor: Pair<ProviderKind, Credential>? = null
     private var skills: ProjectSkills? = null
     private var skillsFor: String? = null
     private var job: Job? = null
@@ -251,6 +259,62 @@ class ChatController(
         measureContext()
         _state.update { it.copy(lastTurnChanges = emptyList()) }
         publish()
+    }
+
+    /** Opens the quick model list and asks the provider once for its catalogue. */
+    fun openModelPicker() {
+        _state.update { it.copy(modelPicker = true) }
+        val credential = settings.credential()
+        if (modelsFor != (settings.provider to credential) || _state.value.availableModels.isEmpty()) {
+            loadModels()
+        }
+    }
+
+    fun closeModelPicker() {
+        if (_state.value.modelPicker) _state.update { it.copy(modelPicker = false) }
+    }
+
+    /** Lists the provider's models; a failed check leaves the current one in place. */
+    fun loadModels() {
+        if (_state.value.modelsLoading) return
+        val provider = settings.provider
+        val credential = settings.credential()
+        _state.update { it.copy(modelsLoading = true, modelsError = null) }
+        scope.launch {
+            when (val result = testProviderConnection(settings)) {
+                is ConnectionTest.Ok -> {
+                    modelsFor = provider to credential
+                    _state.update {
+                        it.copy(
+                            modelsLoading = false,
+                            availableModels = result.models,
+                            modelsError = if (result.models.isEmpty()) {
+                                "The provider listed no models; type one in Settings."
+                            } else {
+                                null
+                            },
+                        )
+                    }
+                }
+
+                is ConnectionTest.Failed -> _state.update {
+                    it.copy(modelsLoading = false, modelsError = result.message)
+                }
+            }
+        }
+    }
+
+    /** Switches the model without leaving the chat; the key and endpoint stay as set. */
+    fun chooseModel(model: String) {
+        val clean = model.trim()
+        if (clean.isEmpty()) return
+        val credential = settings.credential()
+        if (credential.model == clean) {
+            closeModelPicker()
+            return
+        }
+        updateSettings(settings.withCredential(credential.copy(model = clean)))
+        _state.update { it.copy(modelPicker = false) }
     }
 
     fun updateSettings(next: AppSettings) {
@@ -665,6 +729,7 @@ class ChatController(
                 status = "",
                 lastTurnChanges = emptyList(),
                 changePreview = null,
+                modelPicker = false,
             )
         }
         publish()

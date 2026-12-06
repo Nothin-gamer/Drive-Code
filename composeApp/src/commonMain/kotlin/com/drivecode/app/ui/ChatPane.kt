@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -711,6 +712,28 @@ private fun Composer(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.fillMaxWidth()) {
+            if (state.modelPicker) {
+                ModelPickerPanel(
+                    models = remember(state.availableModels, state.settings.credential().model) {
+                        (
+                            state.settings.provider.modelPresets +
+                                state.availableModels +
+                                listOf(state.settings.credential().model)
+                            ).map { it.trim() }
+                            .filter { it.isNotEmpty() }
+                            .distinct()
+                    },
+                    current = state.settings.credential().model,
+                    loading = state.modelsLoading,
+                    error = state.modelsError,
+                    onPick = controller::chooseModel,
+                    onRefresh = controller::loadModels,
+                    onSettings = {
+                        controller.closeModelPicker()
+                        onOpenSettings()
+                    },
+                )
+            }
             if (editing != null) {
                 Row(
                     Modifier
@@ -864,8 +887,8 @@ private fun Composer(
                             label = state.settings.credential().model.ifBlank {
                                 stringResource(Res.string.app_no_model)
                             },
-                            active = false,
-                            onClick = onOpenSettings,
+                            active = state.modelPicker,
+                            onClick = controller::openModelPicker,
                         )
                         ComposerChip(
                             label = workspaceLabel(state.settings.workspacePath)
@@ -891,6 +914,103 @@ private fun Composer(
                 }
             }
         }
+    }
+}
+
+/** Quick model switch under the composer, fed by the provider's own list. */
+@Composable
+private fun ModelPickerPanel(
+    models: List<String>,
+    current: String,
+    loading: Boolean,
+    error: String?,
+    onPick: (String) -> Unit,
+    onRefresh: () -> Unit,
+    onSettings: () -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = Spacing.lg, end = Spacing.md, top = Spacing.xs)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = stringResource(Res.string.chat_model_heading),
+                style = MaterialTheme.typography.labelSmall,
+                color = TextMuted,
+                modifier = Modifier.weight(1f),
+            )
+            if (loading) {
+                Text(
+                    text = stringResource(Res.string.chat_model_loading),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSubtle,
+                )
+            } else {
+                CompactTextAction(
+                    label = stringResource(Res.string.chat_model_refresh),
+                    onClick = onRefresh,
+                    color = TextMuted,
+                    style = MaterialTheme.typography.labelSmall,
+                    minTouchWidth = TouchTokens.actionMinSize,
+                    minTouchHeight = TouchTokens.actionMinSize,
+                    visualPadding = PaddingValues(horizontal = Spacing.xs, vertical = Spacing.xxs),
+                )
+            }
+            CompactTextAction(
+                label = stringResource(Res.string.chat_model_all_settings),
+                onClick = onSettings,
+                color = Accent,
+                style = MaterialTheme.typography.labelSmall,
+                minTouchWidth = TouchTokens.actionMinSize,
+                minTouchHeight = TouchTokens.actionMinSize,
+                visualPadding = PaddingValues(horizontal = Spacing.xs, vertical = Spacing.xxs),
+            )
+        }
+        if (error != null) {
+            Text(
+                text = error,
+                style = MaterialTheme.typography.labelSmall,
+                color = Danger,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(vertical = Spacing.xxs),
+            )
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = 220.dp)
+                .verticalScroll(rememberScrollState())
+        ) {
+            models.forEach { model ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = if (isTouchPlatform) TouchTokens.actionMinSize else 30.dp)
+                        .clickable(role = SemanticsRole.Button) { onPick(model) }
+                        .padding(horizontal = Spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = model,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (model == current) Accent else TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (model == current) {
+                        Text(
+                            text = "✓",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Accent,
+                        )
+                    }
+                }
+            }
+        }
+        HorizontalDivider(thickness = Stroke.hairline, color = OutlineSubtle)
     }
 }
 

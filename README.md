@@ -89,6 +89,7 @@ The top bar shows a live context meter. Tap it for the window use and the point 
 - **Edit a prompt.** Every user message has an `edit` action under it. Opening one loads its text and images back into the composer; sending replaces that prompt and everything after it, then answers the edited version.
 - **Images.** Use the `image` action next to send: the photo picker on Android (screenshots included) or a file chooser on desktop. On desktop you can also paste with Ctrl+V/Cmd+V or drop image files on the window. Attachments show as chips above the input and with the message, and are sent to the provider as vision input. Up to two images per message, scaled to 1600 px and capped near 1 MB each.
 - **Open chats.** Picking chats from the sidebar keeps them in a tab strip under the top bar, newest last and at most six; the `×` on a tab closes it without deleting the chat.
+- **Switch models.** The model chip under the composer opens the provider's model list, with the provider's presets shown while it loads. Picking one applies at once and leaves the key, endpoint and folder untouched; `all settings` goes to the full editor.
 
 ## Phone control (Android drives the PC)
 

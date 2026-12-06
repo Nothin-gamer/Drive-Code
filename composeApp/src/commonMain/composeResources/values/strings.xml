@@ -31,6 +31,10 @@
     <string name="chat_undo_earlier_one">%1$d earlier turn can still be undone</string>
     <string name="chat_undo_earlier_many">%1$d earlier turns can still be undone</string>
     <string name="chat_turn_changes_rest">+%1$d more changed files</string>
+    <string name="chat_model_heading">Model</string>
+    <string name="chat_model_loading">listing models...</string>
+    <string name="chat_model_refresh">refresh</string>
+    <string name="chat_model_all_settings">all settings</string>
     <string name="chat_undo_turn">undo</string>
     <string name="chat_background_running">%1$s · running</string>
     <string name="chat_background_stop">stop</string>
