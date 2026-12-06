@@ -158,12 +158,18 @@ fun DriveCodeApp(controller: ChatController = remember { ChatController() }) {
 
                 Row(Modifier.fillMaxSize()) {
                     if (wide) {
+                        GlyphRail(
+                            onNewChat = controller::newChat,
+                            onPickFolder = ::pickFolder,
+                            onOpenSettings = { showSettings = true },
+                        )
                         ChatListPanel(
                             state = state,
                             controller = controller,
                             modifier = Modifier.width(LayoutTokens.sidebarWidth).fillMaxHeight(),
+                            onPickFolder = ::pickFolder,
                         )
-                        Box(Modifier.width(Stroke.hairline).fillMaxHeight().background(Outline))
+                        Box(Modifier.width(Stroke.hairline).fillMaxHeight().background(OutlineSubtle))
                     }
 
                     Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -225,6 +231,7 @@ fun DriveCodeApp(controller: ChatController = remember { ChatController() }) {
                             controller = controller,
                             modifier = Modifier.fillMaxHeight(),
                             onNavigate = { showChats = false },
+                            onPickFolder = ::pickFolder,
                         )
                     }
                 }
@@ -463,6 +470,46 @@ private fun ContextMeter(
     }
 }
 
+/** Slim column of icon actions beside the chat list. */
+@Composable
+private fun GlyphRail(
+    onNewChat: () -> Unit,
+    onPickFolder: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    Column(
+        Modifier
+            .width(LayoutTokens.railWidth)
+            .fillMaxHeight()
+            .background(Bg)
+            .padding(vertical = Spacing.md),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+    ) {
+        LogoMark(22)
+        Spacer(Modifier.height(Spacing.lg))
+        IconAction(
+            glyph = Glyph.Plus,
+            label = stringResource(Res.string.app_new_chat_title),
+            onClick = onNewChat,
+            tint = TextPrimary,
+            background = SurfaceRaised,
+            border = BorderStroke(Stroke.hairline, Outline),
+            boxSize = 32.dp,
+        )
+        IconAction(
+            glyph = Glyph.Folder,
+            label = stringResource(Res.string.app_folder),
+            onClick = onPickFolder,
+        )
+        IconAction(
+            glyph = Glyph.Settings,
+            label = stringResource(Res.string.app_settings),
+            onClick = onOpenSettings,
+        )
+    }
+}
+
 @Composable
 private fun TopBar(
     state: ChatUiState,
@@ -478,16 +525,9 @@ private fun TopBar(
     onOpenContext: () -> Unit,
 ) {
     val snapshot = if (remote.connected) remote.snapshot else null
-    val credential = state.settings.credential()
-    val providerLabel = snapshot?.host?.takeIf { it.isNotBlank() }
-        ?: if (compact) state.settings.provider.shortLabel else state.settings.provider.label
-    val noFolder = stringResource(Res.string.app_no_folder)
-    val noModel = stringResource(Res.string.app_no_model)
-    val modelLabel = snapshot?.let { folderNameOf(it.workspace) ?: noFolder }
-        ?: credential.model.ifBlank { noModel }
-    val providerStyle = MaterialTheme.typography.titleSmall.toSpanStyle().copy(color = TextPrimary)
-    val slashStyle = MaterialTheme.typography.labelMedium.toSpanStyle().copy(color = TextSubtle)
-    val modelStyle = MaterialTheme.typography.labelMedium.toSpanStyle().copy(color = TextMuted)
+    val chatTitle = snapshot?.let { folderNameOf(it.workspace) }
+        ?: state.conversations.firstOrNull { it.id == state.activeId }?.title?.takeIf { it.isNotBlank() }
+        ?: stringResource(Res.string.app_new_chat_title)
     val barHeight = if (isTouchPlatform) LayoutTokens.topBarTouchHeight else LayoutTokens.topBarHeight
 
     Column(Modifier.background(Bg)) {
@@ -499,58 +539,23 @@ private fun TopBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (compact) {
-                CompactTouchSurface(
+                IconAction(
+                    glyph = Glyph.Chat,
+                    label = stringResource(Res.string.app_chats),
                     onClick = if (snapshot != null) onOpenRemoteChats else onOpenChats,
-                    shape = RoundedCornerShape(Radius.sm),
-                    color = SurfaceRaised,
-                    border = BorderStroke(Stroke.hairline, Outline),
-                    minTouchWidth = TouchTokens.buttonMinSize,
-                    minTouchHeight = TouchTokens.buttonMinSize,
-                    contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.xs),
-                ) {
-                    Text(
-                        text = stringResource(Res.string.app_chats),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextSecondary,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
+                )
                 Spacer(Modifier.width(Spacing.xs))
             }
 
-            Box(
+            Text(
+                text = chatTitle,
+                style = MaterialTheme.typography.titleSmall,
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                CompactTouchSurface(
-                    onClick = if (snapshot != null) onOpenConnect else onOpenSettings,
-                    shape = RoundedCornerShape(Radius.sm),
-                    color = Color.Transparent,
-                    minTouchWidth = TouchTokens.buttonMinSize,
-                    minTouchHeight = TouchTokens.buttonMinSize,
-                    contentAlignment = Alignment.CenterStart,
-                    contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xs),
-                    modifier = Modifier.widthIn(max = 300.dp),
-                ) {
-                    Text(
-                        text = buildAnnotatedString {
-                            pushStyle(providerStyle)
-                            append(providerLabel)
-                            pop()
-                            pushStyle(slashStyle)
-                            append(" / ")
-                            pop()
-                            pushStyle(modelStyle)
-                            append(modelLabel)
-                            pop()
-                        },
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            )
+            Spacer(Modifier.width(Spacing.md))
 
             if (state.messages.isNotEmpty() || snapshot != null) {
                 ContextMeter(
@@ -565,34 +570,13 @@ private fun TopBar(
                 val folderName = remember(state.settings.workspacePath) {
                     folderNameOf(state.settings.workspacePath)
                 }
-                CompactTouchSurface(
+                IconAction(
+                    glyph = Glyph.Folder,
+                    label = folderName ?: stringResource(Res.string.app_folder),
                     onClick = onPickFolder,
-                    shape = RoundedCornerShape(Radius.sm),
-                    color = if (state.toolsAvailable) SurfaceRaised else Color.Transparent,
-                    border = BorderStroke(Stroke.hairline, if (state.toolsAvailable) Outline else OutlineSubtle),
-                    contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.xs),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.widthIn(max = 160.dp),
-                    ) {
-                        Box(
-                            Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(if (state.toolsAvailable) Accent else TextSubtle)
-                        )
-                        Spacer(Modifier.width(Spacing.sm))
-                        Text(
-                            text = if (folderName.isNullOrBlank()) stringResource(Res.string.app_no_folder) else folderName,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (state.toolsAvailable) TextSecondary else TextMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                Spacer(Modifier.width(Spacing.sm))
+                    tint = if (state.toolsAvailable) Accent else TextMuted,
+                )
+                Spacer(Modifier.width(Spacing.xxs))
             }
 
             if (!supportsAgentTools) {
@@ -610,31 +594,18 @@ private fun TopBar(
                     visualShape = RoundedCornerShape(Radius.sm),
                 )
             }
-            CompactTextAction(
-                label = stringResource(Res.string.app_new),
-                onClick = onNewChat,
-                color = Accent,
-                style = MaterialTheme.typography.labelLarge,
-                minTouchWidth = TouchTokens.buttonMinSize,
-                minTouchHeight = TouchTokens.buttonMinSize,
-                visualPadding = PaddingValues(
-                    horizontal = if (compact) Spacing.sm else Spacing.md,
-                    vertical = Spacing.xs,
-                ),
-                visualShape = RoundedCornerShape(Radius.sm),
-            )
-            CompactTextAction(
+            if (!compact) {
+                IconAction(
+                    glyph = Glyph.Plus,
+                    label = stringResource(Res.string.app_new_chat_title),
+                    onClick = onNewChat,
+                )
+                Spacer(Modifier.width(Spacing.xxs))
+            }
+            IconAction(
+                glyph = Glyph.Settings,
                 label = stringResource(Res.string.app_settings),
                 onClick = onOpenSettings,
-                color = TextMuted,
-                style = MaterialTheme.typography.labelLarge,
-                minTouchWidth = TouchTokens.buttonMinSize,
-                minTouchHeight = TouchTokens.buttonMinSize,
-                visualPadding = PaddingValues(
-                    horizontal = if (compact) Spacing.sm else Spacing.md,
-                    vertical = Spacing.xs,
-                ),
-                visualShape = RoundedCornerShape(Radius.sm),
             )
         }
         HorizontalDivider(thickness = Stroke.hairline, color = Outline)
@@ -647,8 +618,10 @@ fun ChatListPanel(
     controller: ChatController,
     modifier: Modifier = Modifier,
     onNavigate: () -> Unit = {},
+    onPickFolder: () -> Unit = {},
 ) {
     var search by remember { mutableStateOf("") }
+    var searching by remember { mutableStateOf(false) }
     val filtered = remember(state.conversations, search) {
         val q = search.trim()
         if (q.isEmpty()) {
@@ -668,38 +641,44 @@ fun ChatListPanel(
             Modifier
                 .fillMaxWidth()
                 .height(headerHeight)
-                .padding(horizontal = Spacing.lg),
+                .padding(horizontal = Spacing.md),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            LogoMark(20)
-            Spacer(Modifier.width(Spacing.md))
+            LogoMark(18)
+            Spacer(Modifier.width(Spacing.sm))
             Text(
                 text = stringResource(Res.string.app_name),
-                style = MaterialTheme.typography.titleMedium,
-                color = TextPrimary,
+                style = MaterialTheme.typography.titleSmall,
+                color = TextSecondary,
             )
         }
 
-        HorizontalDivider(thickness = Stroke.hairline, color = OutlineSubtle)
-
-        Box(
-            Modifier.padding(
-                horizontal = Spacing.md,
-                vertical = if (isTouchPlatform) Spacing.xs else Spacing.md,
-            )
-        ) {
-            PillButton(
-                label = stringResource(Res.string.app_new_chat),
+        Column(Modifier.padding(horizontal = Spacing.sm)) {
+            SideAction(
+                glyph = Glyph.Plus,
+                label = stringResource(Res.string.app_new_chat_title),
                 onClick = {
                     controller.newChat()
                     onNavigate()
                 },
-                primary = true,
-                fillWidth = true,
+            )
+            SideAction(
+                glyph = Glyph.Search,
+                label = stringResource(Res.string.app_search),
+                onClick = { searching = !searching },
+            )
+            val folderName = remember(state.settings.workspacePath) {
+                folderNameOf(state.settings.workspacePath)
+            }
+            SideAction(
+                glyph = Glyph.Folder,
+                label = folderName ?: stringResource(Res.string.app_open_folder),
+                tint = if (state.toolsAvailable) Accent else TextMuted,
+                onClick = onPickFolder,
             )
         }
 
-        if (state.conversations.size >= 2) {
+        if (searching || search.isNotEmpty()) {
             Surface(
                 color = SurfaceRaised,
                 shape = RoundedCornerShape(Radius.sm),
@@ -753,10 +732,10 @@ fun ChatListPanel(
         }
 
         Text(
-            text = stringResource(Res.string.app_chats_heading).uppercase(),
+            text = stringResource(Res.string.app_chats_heading),
             style = MaterialTheme.typography.labelSmall,
             color = TextSubtle,
-            modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs),
+            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs),
         )
 
         if (filtered.isEmpty()) {
@@ -821,6 +800,36 @@ fun ChatListPanel(
     }
 }
 
+/** One icon-and-label row in the sidebar: new chat, search, folder. */
+@Composable
+private fun SideAction(
+    glyph: Glyph,
+    label: String,
+    onClick: () -> Unit,
+    tint: Color = TextMuted,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = if (isTouchPlatform) TouchTokens.buttonMinSize else 34.dp)
+            .clip(RoundedCornerShape(Radius.sm))
+            .clickable(role = SemanticsRole.Button, onClick = onClick)
+            .padding(horizontal = Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        GlyphIcon(glyph, tint, size = 15.dp)
+        Spacer(Modifier.width(Spacing.md))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
 private fun folderNameOf(path: String): String? = path
     .takeIf { it.isNotBlank() }
     ?.trimEnd('/', '\\')
@@ -843,53 +852,37 @@ private fun ConversationRow(
         Row(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = if (isTouchPlatform) TouchTokens.buttonMinSize else 0.dp)
+                .heightIn(min = if (isTouchPlatform) TouchTokens.buttonMinSize else 34.dp)
                 .clickable(role = SemanticsRole.Button, onClick = onClick)
-                .padding(
-                    start = Spacing.md,
-                    end = if (isTouchPlatform) Spacing.xxs else Spacing.xs,
-                    top = if (isTouchPlatform) Spacing.xs else 7.dp,
-                    bottom = if (isTouchPlatform) Spacing.xs else 7.dp,
-                ),
+                .padding(start = Spacing.sm, end = if (isTouchPlatform) Spacing.xxs else 0.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (selected) {
-                Box(
-                    Modifier
-                        .width(2.dp)
-                        .height(22.dp)
-                        .clip(RoundedCornerShape(1.dp))
-                        .background(Accent)
-                )
-                Spacer(Modifier.width(Spacing.md))
-            }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = conversation.title.ifBlank { stringResource(Res.string.app_new_chat_title) },
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                    color = if (selected) TextPrimary else TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = stringResource(
-                        Res.string.app_messages_count,
-                        conversation.messages.count { it.role != Role.TOOL },
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextSubtle,
-                )
-            }
-            CompactTextAction(
-                label = "×",
-                onClick = onDelete,
-                color = TextSubtle,
-                style = MaterialTheme.typography.bodyLarge,
-                minTouchWidth = TouchTokens.actionMinSize,
-                minTouchHeight = TouchTokens.actionMinSize,
-                visualPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xxs),
+            GlyphIcon(
+                glyph = Glyph.Chat,
+                tint = if (selected) TextSecondary else TextSubtle,
+                size = 14.dp,
             )
+            Spacer(Modifier.width(Spacing.md))
+            Text(
+                text = conversation.title.ifBlank { stringResource(Res.string.app_new_chat_title) },
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                color = if (selected) TextPrimary else TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (selected) {
+                CompactTextAction(
+                    label = "×",
+                    onClick = onDelete,
+                    color = TextSubtle,
+                    style = MaterialTheme.typography.bodyLarge,
+                    minTouchWidth = TouchTokens.actionMinSize,
+                    minTouchHeight = TouchTokens.actionMinSize,
+                    visualPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xxs),
+                )
+            }
         }
     }
 }

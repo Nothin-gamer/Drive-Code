@@ -44,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -72,6 +73,7 @@ import com.drivecode.app.model.TodoItem
 import com.drivecode.app.model.isLocalBaseUrl
 import com.drivecode.app.resources.*
 import com.drivecode.app.platform.isTouchPlatform
+import com.drivecode.app.platform.nowMillis
 import com.drivecode.app.platform.readClipboardImage
 import com.drivecode.app.platform.rememberImagePicker
 import com.drivecode.app.tools.FileChange
@@ -204,6 +206,7 @@ fun ChatPane(
             state = state,
             controller = controller,
             onOpenSettings = onOpenSettings,
+            onPickFolder = onPickFolder,
             editing = editing,
             onCancelEdit = {
                 editing = null
@@ -218,10 +221,22 @@ private fun BottomArea(
     state: ChatUiState,
     controller: ChatController,
     onOpenSettings: () -> Unit,
+    onPickFolder: () -> Unit,
     editing: ChatMessage?,
     onCancelEdit: () -> Unit,
 ) {
     val canRetry = !state.isStreaming && state.messages.any { it.role == Role.USER }
+    var workingSeconds by remember { mutableStateOf(0L) }
+
+    LaunchedEffect(state.isStreaming) {
+        workingSeconds = 0
+        if (!state.isStreaming) return@LaunchedEffect
+        val started = nowMillis()
+        while (true) {
+            workingSeconds = (nowMillis() - started) / 1000
+            delay(1000)
+        }
+    }
 
     Box(Modifier.fillMaxWidth().imePadding(), contentAlignment = Alignment.Center) {
         Column(
@@ -243,7 +258,7 @@ private fun BottomArea(
                 Spacer(Modifier.height(Spacing.sm))
             }
 
-            if (state.status.isNotBlank()) {
+            if (state.isStreaming || state.status.isNotBlank()) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(bottom = Spacing.xs, start = Spacing.xxs),
@@ -251,7 +266,15 @@ private fun BottomArea(
                     Box(Modifier.size(5.dp).clip(CircleShape).background(Accent))
                     Spacer(Modifier.width(Spacing.sm))
                     Text(
-                        text = state.status,
+                        text = if (state.isStreaming) {
+                            val working = stringResource(
+                                Res.string.chat_working_for,
+                                elapsedLabel(workingSeconds),
+                            )
+                            if (state.status.isBlank()) working else "$working · ${state.status}"
+                        } else {
+                            state.status
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         color = Accent,
                         maxLines = 1,
@@ -311,7 +334,7 @@ private fun BottomArea(
                 Spacer(Modifier.height(Spacing.sm))
             }
 
-            Composer(state, controller, editing, onCancelEdit)
+            Composer(state, controller, onOpenSettings, onPickFolder, editing, onCancelEdit)
 
             Text(
                 text = if (supportsAgentTools) {
@@ -571,6 +594,8 @@ private fun BackgroundBar(commands: List<RunningCommand>, onStop: (String) -> Un
 private fun Composer(
     state: ChatUiState,
     controller: ChatController,
+    onOpenSettings: () -> Unit,
+    onPickFolder: () -> Unit,
     editing: ChatMessage?,
     onCancelEdit: () -> Unit,
 ) {
@@ -605,9 +630,12 @@ private fun Composer(
     }
 
     Surface(
-        color = SurfaceRaised,
+        color = Surface,
         shape = RoundedCornerShape(Radius.lg),
-        border = BorderStroke(Stroke.hairline, if (streaming) Accent.copy(alpha = 0.4f) else Outline),
+        border = BorderStroke(
+            Stroke.standard,
+            if (streaming) Accent.copy(alpha = 0.5f) else Outline,
+        ),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.fillMaxWidth()) {
@@ -675,20 +703,22 @@ private fun Composer(
                     }
                 }
             }
-            Row(
+            Column(
                 Modifier.padding(
-                    start = Spacing.lg,
+                    start = if (isTouchPlatform) Spacing.md else Spacing.lg,
                     end = if (isTouchPlatform) Spacing.xs else Spacing.sm,
-                    top = if (isTouchPlatform) Spacing.xxs else Spacing.sm,
-                    bottom = if (isTouchPlatform) Spacing.xxs else Spacing.sm,
-                ),
-                verticalAlignment = Alignment.Bottom,
+                    top = if (isTouchPlatform) Spacing.xs else Spacing.sm,
+                    bottom = if (isTouchPlatform) Spacing.xs else Spacing.sm,
+                )
             ) {
                 Box(
                     Modifier
-                        .weight(1f)
-                        .heightIn(min = if (isTouchPlatform) TouchTokens.buttonMinSize else 0.dp)
-                        .padding(vertical = if (isTouchPlatform) Spacing.md else Spacing.xs),
+                        .fillMaxWidth()
+                        .heightIn(min = if (isTouchPlatform) TouchTokens.buttonMinSize else 30.dp)
+                        .padding(
+                            vertical = if (isTouchPlatform) Spacing.sm else Spacing.xxs,
+                            horizontal = if (isTouchPlatform) Spacing.xs else Spacing.xxs,
+                        ),
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     if (value.isEmpty()) {
@@ -733,47 +763,128 @@ private fun Composer(
                             },
                     )
                 }
-                Spacer(Modifier.width(if (isTouchPlatform) Spacing.xs else Spacing.sm))
-                CompactTextAction(
-                    label = if (state.draftImages.isEmpty()) {
-                        stringResource(Res.string.chat_image)
-                    } else {
-                        stringResource(Res.string.chat_image_count, state.draftImages.size)
-                    },
-                    onClick = pickImages,
-                    color = TextMuted,
-                    style = MaterialTheme.typography.labelMedium,
-                    minTouchWidth = TouchTokens.actionMinSize,
-                    minTouchHeight = TouchTokens.actionMinSize,
-                    visualPadding = PaddingValues(horizontal = Spacing.xs, vertical = Spacing.xs),
-                )
-                Spacer(Modifier.width(Spacing.xxs))
-                if (streaming) {
-                    if (value.isNotBlank() || state.draftImages.isNotEmpty()) {
-                        CompactTextAction(
-                            label = stringResource(Res.string.chat_queue),
-                            onClick = { submit() },
-                            color = Accent,
-                            style = MaterialTheme.typography.labelMedium,
-                            minTouchWidth = TouchTokens.actionMinSize,
-                            minTouchHeight = TouchTokens.actionMinSize,
-                            visualPadding = PaddingValues(horizontal = Spacing.xs, vertical = Spacing.xs),
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    ) {
+                        IconAction(
+                            glyph = Glyph.Plus,
+                            label = if (state.draftImages.isEmpty()) {
+                                stringResource(Res.string.chat_image)
+                            } else {
+                                stringResource(Res.string.chat_image_count, state.draftImages.size)
+                            },
+                            onClick = pickImages,
+                            boxSize = 24.dp,
+                            iconSize = 15.dp,
                         )
-                        Spacer(Modifier.width(Spacing.xxs))
+                        ComposerChip(
+                            label = stringResource(Res.string.chat_plan_chip),
+                            active = state.planMode,
+                            onClick = { controller.runCommand(SlashCommands.PLAN) },
+                        )
+                        ComposerChip(
+                            label = state.settings.credential().model.ifBlank {
+                                stringResource(Res.string.app_no_model)
+                            },
+                            active = false,
+                            onClick = onOpenSettings,
+                        )
+                        ComposerChip(
+                            label = workspaceLabel(state.settings.workspacePath)
+                                ?: stringResource(Res.string.chat_local),
+                            active = state.toolsAvailable,
+                            onClick = onPickFolder,
+                        )
+                        if (streaming && (value.isNotBlank() || state.draftImages.isNotEmpty())) {
+                            ComposerChip(
+                                label = stringResource(Res.string.chat_queue),
+                                active = false,
+                                onClick = { submit() },
+                            )
+                        }
                     }
-                    PillButton(label = stringResource(Res.string.chat_stop), onClick = controller::stop)
-                } else {
-                    PillButton(
-                        label = stringResource(Res.string.chat_send),
-                        onClick = { submit() },
-                        primary = true,
+                    Spacer(Modifier.width(Spacing.xs))
+                    SendControl(
+                        streaming = streaming,
                         enabled = value.isNotBlank() || state.draftImages.isNotEmpty(),
+                        onSend = { submit() },
+                        onStop = controller::stop,
                     )
                 }
             }
         }
     }
 }
+
+/** One of the quiet controls along the composer's bottom edge. */
+@Composable
+private fun ComposerChip(label: String, active: Boolean, onClick: () -> Unit) {
+    CompactTouchSurface(
+        onClick = onClick,
+        shape = RoundedCornerShape(Radius.sm),
+        color = if (active) AccentDim else Color.Transparent,
+        minTouchWidth = TouchTokens.actionMinSize,
+        minTouchHeight = TouchTokens.actionMinSize,
+        contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = 3.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (active) Accent else TextMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            softWrap = false,
+        )
+    }
+}
+
+/** The round send button, which becomes a stop button while a turn runs. */
+@Composable
+private fun SendControl(
+    streaming: Boolean,
+    enabled: Boolean,
+    onSend: () -> Unit,
+    onStop: () -> Unit,
+) {
+    val active = streaming || enabled
+    CompactTouchSurface(
+        onClick = { if (streaming) onStop() else onSend() },
+        enabled = active,
+        shape = RoundedCornerShape(Radius.sm),
+        color = if (active) Accent else SurfaceHover,
+        minTouchWidth = TouchTokens.actionMinSize,
+        minTouchHeight = TouchTokens.actionMinSize,
+        contentPadding = PaddingValues(0.dp),
+    ) {
+        Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+            GlyphIcon(
+                glyph = if (streaming) Glyph.Stop else Glyph.Send,
+                tint = if (active) AccentInk else TextSubtle,
+                size = 15.dp,
+                strokeWidth = 1.6.dp,
+            )
+        }
+    }
+}
+
+private fun elapsedLabel(seconds: Long): String {
+    val minutes = seconds / 60
+    val rest = seconds % 60
+    return if (minutes > 0) "${minutes}m ${rest}s" else "${rest}s"
+}
+
+private fun workspaceLabel(path: String): String? = path
+    .takeIf { it.isNotBlank() }
+    ?.trimEnd('/', '\\')
+    ?.substringAfterLast('/')
+    ?.substringAfterLast('\\')
+    ?.takeIf { it.isNotBlank() }
 
 @Composable
 private fun EmptyState(
@@ -944,12 +1055,11 @@ private fun MessageRow(
     when (message.role) {
         Role.USER -> Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
             Surface(
-                color = SurfaceRaised,
-                shape = RoundedCornerShape(Radius.lg, Radius.lg, Radius.xs, Radius.lg),
-                border = BorderStroke(Stroke.hairline, Outline),
-                modifier = Modifier.widthIn(max = 560.dp),
+                color = SurfaceHover,
+                shape = RoundedCornerShape(Radius.lg),
+                modifier = Modifier.widthIn(max = 600.dp),
             ) {
-                Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md)) {
+                Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm)) {
                     if (message.content.isNotBlank()) {
                         SelectionContainer {
                             Text(
@@ -1077,7 +1187,6 @@ private fun ToolCard(message: ChatMessage) {
     val name = message.toolName ?: stringResource(Res.string.chat_tool)
     val headerLabel = message.toolSummary.ifBlank { name }
     val indicator = if (message.isError) Danger else Accent
-    val summary = message.content.lineSequence().firstOrNull().orEmpty().take(120)
 
     LaunchedEffect(copied) {
         if (copied) {
@@ -1087,9 +1196,8 @@ private fun ToolCard(message: ChatMessage) {
     }
 
     Surface(
-        color = if (message.isError) DangerSurface else Surface,
+        color = Color.Transparent,
         shape = RoundedCornerShape(Radius.sm),
-        border = BorderStroke(Stroke.hairline, if (message.isError) Danger.copy(alpha = 0.3f) else Outline),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -1097,7 +1205,7 @@ private fun ToolCard(message: ChatMessage) {
                 .fillMaxWidth()
                 .heightIn(min = if (isTouchPlatform) TouchTokens.buttonMinSize else 0.dp)
                 .clickable(role = SemanticsRole.Button, onClick = { expanded = !expanded })
-                .padding(horizontal = Spacing.lg, vertical = Spacing.md)
+                .padding(horizontal = if (isTouchPlatform) Spacing.sm else Spacing.xxs, vertical = Spacing.xxs)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(5.dp).clip(CircleShape).background(indicator))
@@ -1130,31 +1238,23 @@ private fun ToolCard(message: ChatMessage) {
                     )
                     Spacer(Modifier.width(Spacing.sm))
                 }
-                Text(
-                    text = if (expanded) {
-                        stringResource(Res.string.chat_hide)
-                    } else {
-                        stringResource(Res.string.chat_show)
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextMuted,
-                )
-                Spacer(Modifier.width(Spacing.sm))
-                Text(
-                    text = "${message.content.length}c",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextSubtle,
+                GlyphIcon(
+                    glyph = Glyph.Chevron,
+                    tint = TextSubtle,
+                    size = 12.dp,
                 )
             }
-            Spacer(Modifier.height(Spacing.xs))
-            SelectionContainer {
-                Text(
-                    text = if (expanded) message.content else summary,
-                    style = CodeTypography.codeSmall,
-                    color = if (message.isError) Danger.copy(alpha = 0.9f) else TextMuted,
-                    maxLines = if (expanded) 200 else 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            if (expanded) {
+                Spacer(Modifier.height(Spacing.xs))
+                SelectionContainer {
+                    Text(
+                        text = message.content,
+                        style = CodeTypography.codeSmall,
+                        color = if (message.isError) Danger.copy(alpha = 0.9f) else TextMuted,
+                        maxLines = 200,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

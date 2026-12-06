@@ -11,6 +11,9 @@
     <string name="app_pc">pc</string>
     <string name="app_no_folder">no folder</string>
     <string name="app_no_model">no model</string>
+    <string name="app_search">Search</string>
+    <string name="app_folder">Folder</string>
+    <string name="app_open_folder">Open folder</string>
     <string name="app_search_chats">Search chats...</string>
     <string name="app_no_chats">No chats yet.</string>
     <string name="app_no_matching_chats">No matching chats.</string>
@@ -45,6 +48,9 @@
     <string name="chat_stop">stop</string>
     <string name="chat_send">send</string>
     <string name="chat_thinking">thinking...</string>
+    <string name="chat_working_for">Working for %1$s</string>
+    <string name="chat_plan_chip">Plan</string>
+    <string name="chat_local">Local</string>
     <string name="chat_working">working on the computer...</string>
     <string name="chat_copy">copy</string>
     <string name="chat_copied">copied</string>

@@ -34,36 +34,36 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.drivecode.app.platform.isTouchPlatform
 
-// Core neutral surfaces (subtle elevation steps for low visual weight)
-val Bg = Color(0xFF090B0F)
-val Surface = Color(0xFF0E1218)
-val SurfaceRaised = Color(0xFF141922)
-val SurfaceHover = Color(0xFF1A212D)
-val Outline = Color(0xFF1F2633)
-val OutlineSubtle = Color(0xFF171D27)
+// Neutral near-black surfaces, one lift per level.
+val Bg = Color(0xFF0A0A0B)
+val Surface = Color(0xFF0F0F11)
+val SurfaceRaised = Color(0xFF17171A)
+val SurfaceHover = Color(0xFF212126)
+val Outline = Color(0xFF2A2A2F)
+val OutlineSubtle = Color(0xFF1C1C20)
 
 // Ink hierarchy
-val TextPrimary = Color(0xFFE6EAF2)
-val TextSecondary = Color(0xFFB7C0CF)
-val TextMuted = Color(0xFF818C9E)
-val TextSubtle = Color(0xFF5D6778)
+val TextPrimary = Color(0xFFECEDEF)
+val TextSecondary = Color(0xFFC5C7CC)
+val TextMuted = Color(0xFF8C8E95)
+val TextSubtle = Color(0xFF63656C)
 
 // Brand & semantic accents
-val Accent = Color(0xFFC5EE67)
-val AccentInk = Color(0xFF0E1408)
-val AccentDim = Color(0xFF1D2710)
-val Danger = Color(0xFFF47B7B)
-val DangerSurface = Color(0xFF1D1114)
-val LinkColor = Color(0xFF8AA4F8)
+val Accent = Color(0xFF00BA8D)
+val AccentInk = Color(0xFF04130E)
+val AccentDim = Color(0xFF10251F)
+val Danger = Color(0xFFF4776F)
+val DangerSurface = Color(0xFF201112)
+val LinkColor = Color(0xFF7FA6F8)
 
 // Syntax & code surface
-val CodeBg = Color(0xFF0A0D13)
-val CodePlain = Color(0xFFD5DCE8)
-val CodeKeyword = Color(0xFFC792EA)
-val CodeString = Color(0xFFA3DE74)
-val CodeComment = Color(0xFF5B6779)
-val CodeNumber = Color(0xFFF4A16B)
-val CodeType = Color(0xFF7CCDF0)
+val CodeBg = Color(0xFF0D0D0F)
+val CodePlain = Color(0xFFD7DAE0)
+val CodeKeyword = Color(0xFFC79BF2)
+val CodeString = Color(0xFF8FD9A8)
+val CodeComment = Color(0xFF5D6067)
+val CodeNumber = Color(0xFFF1A46B)
+val CodeType = Color(0xFF7FC8EE)
 
 /** Compact Material3 spacing scale. */
 object Spacing {
@@ -78,11 +78,11 @@ object Spacing {
 
 /** Unified corner radii and stroke widths. */
 object Radius {
-    val xs = 5.dp
-    val sm = 7.dp
-    val md = 10.dp
-    val lg = 12.dp
-    val pill = 20.dp
+    val xs = 6.dp
+    val sm = 8.dp
+    val md = 12.dp
+    val lg = 15.dp
+    val pill = 22.dp
 }
 
 object Stroke {
@@ -91,10 +91,11 @@ object Stroke {
 }
 
 object LayoutTokens {
-    val sidebarWidth = 236.dp
+    val railWidth = 50.dp
+    val sidebarWidth = 242.dp
     val topBarHeight = 46.dp
     val topBarTouchHeight = 52.dp
-    val chatMaxWidth = 820.dp
+    val chatMaxWidth = 720.dp
     val settingsMaxWidth = 580.dp
 }
 
@@ -178,14 +179,14 @@ private val driveCodeTypography = Typography(
     bodyLarge = TextStyle(
         fontFamily = FontFamily.Default,
         fontWeight = FontWeight.Normal,
-        fontSize = 13.5.sp,
-        lineHeight = 21.sp,
+        fontSize = 14.sp,
+        lineHeight = 22.sp,
     ),
     bodyMedium = TextStyle(
         fontFamily = FontFamily.Default,
         fontWeight = FontWeight.Normal,
-        fontSize = 12.5.sp,
-        lineHeight = 18.sp,
+        fontSize = 13.sp,
+        lineHeight = 19.sp,
     ),
     bodySmall = TextStyle(
         fontFamily = FontFamily.Default,
@@ -196,22 +197,22 @@ private val driveCodeTypography = Typography(
     labelLarge = TextStyle(
         fontFamily = FontFamily.Default,
         fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
+        fontSize = 12.5.sp,
         lineHeight = 16.sp,
     ),
     labelMedium = TextStyle(
-        fontFamily = FontFamily.Monospace,
+        fontFamily = FontFamily.Default,
         fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
+        fontSize = 11.5.sp,
         lineHeight = 15.sp,
-        letterSpacing = 0.2.sp,
+        letterSpacing = 0.1.sp,
     ),
     labelSmall = TextStyle(
-        fontFamily = FontFamily.Monospace,
+        fontFamily = FontFamily.Default,
         fontWeight = FontWeight.Medium,
-        fontSize = 10.sp,
+        fontSize = 10.5.sp,
         lineHeight = 14.sp,
-        letterSpacing = 0.7.sp,
+        letterSpacing = 0.3.sp,
     ),
 )
 
