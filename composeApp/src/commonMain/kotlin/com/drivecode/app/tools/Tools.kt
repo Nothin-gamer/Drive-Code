@@ -28,6 +28,12 @@ data class FileChange(
     val created: Boolean,
 )
 
+/** What undoing a turn restored, and how many earlier turns are still undoable. */
+data class UndoOutcome(
+    val restored: List<FileChange>,
+    val remaining: Int = 0,
+)
+
 /** A file as it was before the turn and as it is now, used for review. */
 data class ChangePreview(
     val path: String,
@@ -104,7 +110,10 @@ interface ToolRunner {
     fun turnChanges(): List<FileChange> = emptyList()
 
     /** Puts every file changed since [beginTurn] back as it was. */
-    suspend fun undoChanges(): List<FileChange> = emptyList()
+    suspend fun undoChanges(): UndoOutcome = UndoOutcome(emptyList())
+
+    /** Turns that can still be undone, including the one that just finished. */
+    fun undoRemaining(): Int = 0
 
     /** The two sides of a file this turn changed, or null when it cannot be shown. */
     fun previewChange(path: String): ChangePreview? = null

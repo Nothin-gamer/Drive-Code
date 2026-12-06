@@ -109,6 +109,8 @@ data class ChatUiState(
     val mcpProblems: List<String> = emptyList(),
     /** Files the most recent turn changed, still restorable in this session. */
     val lastTurnChanges: List<FileChange> = emptyList(),
+    /** Turns that can be undone after this one, within the current session. */
+    val undoRemaining: Int = 0,
     /** One of those files opened for review, with its two sides. */
     val changePreview: ChangePreview? = null,
     /** Commands this workspace started that are still attached to a log. */
@@ -329,21 +331,31 @@ class ChatController(
         _state.update { it.copy(runningCommands = list) }
     }
 
-    /** Puts back every file the last turn wrote, while this session still holds it. */
+    /** Puts back every file the newest turn wrote; repeat to walk back further. */
     fun undoLastTurn() {
         val runner = toolRunner ?: return
-        if (_state.value.isStreaming || _state.value.lastTurnChanges.isEmpty()) return
+        val current = _state.value
+        if (current.isStreaming) return
+        if (current.lastTurnChanges.isEmpty() && current.undoRemaining == 0) return
         _state.update { it.copy(lastTurnChanges = emptyList(), changePreview = null) }
         scope.launch {
-            val restored = runner.undoChanges()
+            val outcome = runner.undoChanges()
+            _state.update { it.copy(undoRemaining = outcome.remaining) }
             val conversation = active ?: return@launch
-            if (restored.isEmpty()) return@launch
-            val label = if (restored.size == 1) {
-                "Restored ${restored.first().path}."
+            if (outcome.restored.isEmpty()) return@launch
+            val what = if (outcome.restored.size == 1) {
+                "Restored ${outcome.restored.first().path}."
             } else {
-                "Restored ${restored.size} files from the last turn."
+                "Restored ${outcome.restored.size} files."
             }
-            appendNotice(conversation, label)
+            val more = if (outcome.remaining > 0) {
+                " ${outcome.remaining} earlier turn" +
+                    (if (outcome.remaining == 1) "" else "s") +
+                    " can still be undone with /undo."
+            } else {
+                ""
+            }
+            appendNotice(conversation, what + more)
         }
     }
 
@@ -436,7 +448,9 @@ class ChatController(
             SlashCommands.UNDO -> {
                 when {
                     toolRunner == null -> commandNotice("File tools are off in this build.")
-                    _state.value.lastTurnChanges.isEmpty() -> commandNotice("No file changes to undo.")
+                    _state.value.lastTurnChanges.isEmpty() && _state.value.undoRemaining == 0 ->
+                        commandNotice("No file changes to undo.")
+
                     else -> undoLastTurn()
                 }
             }
@@ -650,6 +664,7 @@ class ChatController(
                         pendingQuestion = null,
                         status = "",
                         lastTurnChanges = changes,
+                        undoRemaining = toolRunner?.undoRemaining() ?: 0,
                         runningCommands = sessions,
                     )
                 }

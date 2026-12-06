@@ -317,6 +317,11 @@ private fun BottomArea(
                 Spacer(Modifier.height(Spacing.sm))
             }
 
+            if (!state.isStreaming && state.lastTurnChanges.isEmpty() && state.undoRemaining > 0) {
+                UndoBar(remaining = state.undoRemaining, onUndo = controller::undoLastTurn)
+                Spacer(Modifier.height(Spacing.sm))
+            }
+
             if (state.runningCommands.isNotEmpty()) {
                 BackgroundBar(
                     commands = state.runningCommands,
@@ -567,6 +572,45 @@ private fun TurnChangesBar(
                     color = TextSubtle,
                 )
             }
+        }
+    }
+}
+
+/** Offers to keep walking back through the turns this session changed. */
+@Composable
+private fun UndoBar(remaining: Int, onUndo: () -> Unit) {
+    Surface(
+        color = SurfaceRaised,
+        shape = RoundedCornerShape(Radius.sm),
+        border = BorderStroke(Stroke.hairline, Outline),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = if (remaining == 1) {
+                    stringResource(Res.string.chat_undo_earlier_one, remaining)
+                } else {
+                    stringResource(Res.string.chat_undo_earlier_many, remaining)
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(Spacing.sm))
+            CompactTextAction(
+                label = stringResource(Res.string.chat_undo_turn),
+                onClick = onUndo,
+                color = Accent,
+                style = MaterialTheme.typography.labelMedium,
+                minTouchWidth = TouchTokens.actionMinSize,
+                minTouchHeight = TouchTokens.actionMinSize,
+                visualPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xs),
+            )
         }
     }
 }

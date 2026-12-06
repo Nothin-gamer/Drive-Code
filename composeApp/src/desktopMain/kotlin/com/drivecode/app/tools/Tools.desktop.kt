@@ -27,6 +27,9 @@ private class DesktopToolRunner(override val root: String) : ToolRunner {
     /** Content each file had when this turn first touched it; null means it did not exist. */
     private val turnSnapshots = LinkedHashMap<String, String?>()
     private val MAX_PREVIEW_BYTES = 400_000L
+
+    /** Turns kept in memory for undo, newest first; older ones are dropped. */
+    private val MAX_UNDO_TURNS = 8
     private val turnEdits = mutableListOf<FileChange>()
 
     private val skippedFolders = setOf(
@@ -515,10 +518,22 @@ private class DesktopToolRunner(override val root: String) : ToolRunner {
 
     private data class Tracked(val path: String, val before: String?)
 
+    /** A finished turn, kept so undo can walk back through the session. */
+    private class TurnRecord(val edits: List<FileChange>, val snapshots: Map<String, String?>)
+
+    private val finishedTurns = ArrayDeque<TurnRecord>()
+
     override fun beginTurn() {
+        if (turnSnapshots.isNotEmpty()) {
+            finishedTurns.addLast(TurnRecord(turnEdits.toList(), turnSnapshots.toMap()))
+            while (finishedTurns.size > MAX_UNDO_TURNS) finishedTurns.removeFirst()
+        }
         turnSnapshots.clear()
         turnEdits.clear()
     }
+
+    override fun undoRemaining(): Int =
+        finishedTurns.size + if (turnSnapshots.isNotEmpty()) 1 else 0
 
     override fun turnChanges(): List<FileChange> = turnEdits.sortedBy { it.path }
 
@@ -533,9 +548,14 @@ private class DesktopToolRunner(override val root: String) : ToolRunner {
         return ChangePreview(path = path, before = before, after = after)
     }
 
-    override suspend fun undoChanges(): List<FileChange> = withContext(Dispatchers.IO) {
-        val restored = turnEdits.toList()
-        turnSnapshots.entries.reversed().forEach { (path, before) ->
+    override suspend fun undoChanges(): UndoOutcome = withContext(Dispatchers.IO) {
+        val current = if (turnSnapshots.isNotEmpty()) {
+            TurnRecord(turnEdits.toList(), turnSnapshots.toMap())
+        } else {
+            null
+        }
+        val target = current ?: finishedTurns.removeLastOrNull() ?: return@withContext UndoOutcome(emptyList())
+        target.snapshots.entries.reversed().forEach { (path, before) ->
             val file = runCatching { resolve(path) }.getOrNull() ?: return@forEach
             runCatching {
                 if (before == null) {
@@ -546,9 +566,14 @@ private class DesktopToolRunner(override val root: String) : ToolRunner {
                 }
             }
         }
-        turnSnapshots.clear()
-        turnEdits.clear()
-        restored
+        if (current != null) {
+            turnSnapshots.clear()
+            turnEdits.clear()
+        }
+        UndoOutcome(
+            restored = target.edits.sortedBy { it.path },
+            remaining = finishedTurns.size,
+        )
     }
 
     override suspend fun startCommand(command: String): ToolResult = withContext(Dispatchers.IO) {

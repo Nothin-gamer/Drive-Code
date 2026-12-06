@@ -72,7 +72,9 @@ The same panel shows a project profile built from the folder: the build tooling 
 
 ## Undo a turn
 
-After a turn that wrote or edited files, a row above the composer lists what changed with added and removed line counts, and `undo` puts every file back, deleting the ones the turn created. Tapping a file opens its review: the original and current text compared line by line, removed lines in red and added lines in teal. The originals are held in memory for the latest turn only, so undo stays available until you send again, switch chat or close the app.
+After a turn that wrote or edited files, a row above the composer lists what changed with added and removed line counts, and `undo` puts every file back, deleting the ones the turn created. Tapping a file opens its review: the original and current text compared line by line, removed lines in red and added lines in teal.
+
+Undo walks back through the session: each finished turn is kept with its original file contents, up to eight turns, and the row above the composer offers another undo while older ones remain. The originals live in memory, so undo stays available until you switch chat or close the app.
 
 ## Context
 
