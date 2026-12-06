@@ -1,5 +1,6 @@
 package com.drivecode.app.provider
 
+import com.drivecode.app.model.ChatMessage
 import com.drivecode.app.model.Role
 import com.drivecode.app.model.ToolCall
 import com.drivecode.app.model.newId
@@ -30,24 +31,12 @@ class AnthropicProvider(
     }
 
     override fun stream(request: LlmRequest): Flow<LlmEvent> = flow {
-        val payload = buildJsonObject {
-            put("model", model)
-            put("max_tokens", 8192)
-            put("stream", true)
-            if (request.systemPrompt.isNotBlank()) put("system", request.systemPrompt)
-            put("messages", buildTurns(request))
-            if (request.tools.isNotEmpty()) {
-                put("tools", buildJsonArray {
-                    request.tools.forEach { spec ->
-                        addJsonObject {
-                            put("name", spec.name)
-                            put("description", spec.description)
-                            put("input_schema", spec.parameters)
-                        }
-                    }
-                })
-            }
-        }.toString()
+        val payload = anthropicRequestBody(
+            model = model,
+            systemPrompt = request.systemPrompt,
+            messages = request.messages,
+            tools = request.tools,
+        ).toString()
 
         val calls = LinkedHashMap<Int, AnthropicCallAccumulator>()
         var stopReason: String? = null
@@ -69,9 +58,12 @@ class AnthropicProvider(
                 "message_start" -> {
                     val usage = event["message"]?.jsonObject?.get("usage")?.jsonObject
                     if (usage != null) {
-                        inputTokens = usage.int("input_tokens") ?: inputTokens
+                        // Cached and cache-writing tokens are prompt tokens too.
+                        val read = usage.int("cache_read_input_tokens") ?: 0
+                        val created = usage.int("cache_creation_input_tokens") ?: 0
+                        cachedInputTokens = read
+                        inputTokens = (usage.int("input_tokens") ?: inputTokens) + read + created
                         outputTokens = usage.int("output_tokens") ?: outputTokens
-                        cachedInputTokens = usage.int("cache_read_input_tokens") ?: cachedInputTokens
                     }
                 }
 
@@ -134,74 +126,125 @@ class AnthropicProvider(
         }
         emit(LlmEvent.Done(stopReason))
     }
+}
 
-    private fun buildTurns(request: LlmRequest): JsonArray {
-        val turns = mutableListOf<AnthropicTurn>()
-
-        fun append(role: String, block: JsonObject) {
-            val last = turns.lastOrNull()
-            if (last != null && last.role == role) last.blocks += block
-            else turns += AnthropicTurn(role, mutableListOf(block))
-        }
-
-        request.messages.forEach { message ->
-            when (message.role) {
-                Role.USER -> {
-                    if (message.content.isNotBlank()) append("user", textBlock(message.content))
-                    message.images.forEach { image ->
-                        append(
-                            "user",
-                            buildJsonObject {
-                                put("type", "image")
-                                put("source", buildJsonObject {
-                                    put("type", "base64")
-                                    put("media_type", image.mimeType)
-                                    put("data", image.base64)
-                                })
-                            },
-                        )
-                    }
-                }
-
-                Role.TOOL -> append(
-                    "user",
-                    buildJsonObject {
-                        put("type", "tool_result")
-                        put("tool_use_id", message.toolCallId ?: "")
-                        if (message.isError) {
-                            put("content", "Error: ${message.content}")
-                            put("is_error", true)
-                        } else {
-                            put("content", message.content.ifBlank { "(no output)" })
-                        }
-                    },
-                )
-
-                Role.ASSISTANT -> {
-                    if (message.content.isNotBlank()) append("assistant", textBlock(message.content))
-                    message.toolCalls.forEach { call ->
-                        append(
-                            "assistant",
-                            buildJsonObject {
-                                put("type", "tool_use")
-                                put("id", call.id)
-                                put("name", call.name)
-                                put("input", jsonObjectOf(call.argumentsJson))
-                            },
-                        )
-                    }
-                }
-
-                Role.SYSTEM -> Unit
+/**
+ * Body for a messages request. The system prompt and the newest two turns carry
+ * cache breakpoints, so a long thread reads its shared prefix from the cache on
+ * later steps instead of paying for it again.
+ */
+internal fun anthropicRequestBody(
+    model: String,
+    systemPrompt: String,
+    messages: List<ChatMessage>,
+    tools: List<ToolSpec>,
+    maxTokens: Int = 8192,
+): JsonObject = buildJsonObject {
+    put("model", model)
+    put("max_tokens", maxTokens)
+    put("stream", true)
+    if (systemPrompt.isNotBlank()) {
+        put("system", buildJsonArray {
+            addJsonObject {
+                put("type", "text")
+                put("text", systemPrompt)
+                put("cache_control", cacheMark())
             }
-        }
-
-        return buildJsonArray {
-            turns.forEach { turn ->
+        })
+    }
+    put("messages", buildTurns(messages))
+    if (tools.isNotEmpty()) {
+        put("tools", buildJsonArray {
+            tools.forEach { spec ->
                 addJsonObject {
-                    put("role", turn.role)
-                    put("content", buildJsonArray { turn.blocks.forEach { add(it) } })
+                    put("name", spec.name)
+                    put("description", spec.description)
+                    put("input_schema", spec.parameters)
                 }
+            }
+        })
+    }
+}
+
+private fun cacheMark(): JsonObject = buildJsonObject { put("type", "ephemeral") }
+
+internal fun buildTurns(messages: List<ChatMessage>): JsonArray {
+    val turns = mutableListOf<AnthropicTurn>()
+
+    fun append(role: String, block: JsonObject) {
+        val last = turns.lastOrNull()
+        if (last != null && last.role == role) last.blocks += block
+        else turns += AnthropicTurn(role, mutableListOf(block))
+    }
+
+    messages.forEach { message ->
+        when (message.role) {
+            Role.USER -> {
+                if (message.content.isNotBlank()) append("user", textBlock(message.content))
+                message.images.forEach { image ->
+                    append(
+                        "user",
+                        buildJsonObject {
+                            put("type", "image")
+                            put("source", buildJsonObject {
+                                put("type", "base64")
+                                put("media_type", image.mimeType)
+                                put("data", image.base64)
+                            })
+                        },
+                    )
+                }
+            }
+
+            Role.TOOL -> append(
+                "user",
+                buildJsonObject {
+                    put("type", "tool_result")
+                    put("tool_use_id", message.toolCallId ?: "")
+                    if (message.isError) {
+                        put("content", "Error: ${message.content}")
+                        put("is_error", true)
+                    } else {
+                        put("content", message.content.ifBlank { "(no output)" })
+                    }
+                },
+            )
+
+            Role.ASSISTANT -> {
+                if (message.content.isNotBlank()) append("assistant", textBlock(message.content))
+                message.toolCalls.forEach { call ->
+                    append(
+                        "assistant",
+                        buildJsonObject {
+                            put("type", "tool_use")
+                            put("id", call.id)
+                            put("name", call.name)
+                            put("input", jsonObjectOf(call.argumentsJson))
+                        },
+                    )
+                }
+            }
+
+            Role.SYSTEM -> Unit
+        }
+    }
+
+    // Three breakpoints at most, the older one letting the next request read the
+    // cached prefix rather than writing it again.
+    turns.takeLast(2).forEach { turn ->
+        val index = turn.blocks.lastIndex
+        if (index >= 0) {
+            turn.blocks[index] = JsonObject(
+                turn.blocks[index].toMutableMap().apply { put("cache_control", cacheMark()) }
+            )
+        }
+    }
+
+    return buildJsonArray {
+        turns.forEach { turn ->
+            addJsonObject {
+                put("role", turn.role)
+                put("content", buildJsonArray { turn.blocks.forEach { add(it) } })
             }
         }
     }

@@ -16,6 +16,8 @@ Keys are entered in the app under Settings and stored on the device in encrypted
 
 Responses stream over SSE. Tool calls are parsed per provider so the agent loop behaves the same on all three. Rate limits and server errors are retried up to three times with backoff, honoring `Retry-After`, and the status line shows the wait.
 
+Anthropic requests mark the system prompt and the newest two turns for prompt caching, so later steps of a long thread read the shared prefix from the cache. Cached and cache-writing tokens are counted as input tokens, so the context panel reports the full window the provider charged for.
+
 ## Agent tools (desktop only)
 
 Settings → toggle "Agent tools" and pick a workspace folder. Available tools:
