@@ -1119,10 +1119,14 @@ class ChatController(
         result: ToolResult,
     ): Conversation {
         turnGuard.record(call, result)
+        // A failure that already happened the same way is answered with a nudge to
+        // change approach, before the model spends another step repeating the call.
+        val hint = turnGuard.recoveryHint(call, result)
+        val output = if (hint == null) result.output else result.output.trimEnd() + "\n\n" + hint
         val message = ChatMessage(
             id = newId("m"),
             role = Role.TOOL,
-            content = result.output,
+            content = output,
             toolCallId = call.id,
             toolName = call.name,
             toolSummary = Tools.describe(call),
