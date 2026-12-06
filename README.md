@@ -81,7 +81,7 @@ Undo walks back through the session: each finished turn is kept with its origina
 
 ## Context
 
-Long threads do not grow without a limit. The app estimates each request at about four characters per token, always keeps the current turn, shortens the oldest tool output first and only then leaves the oldest turns out. The window defaults to 1,000,000 tokens and can be set to another size in Settings.
+Long threads do not grow without a limit. The app estimates each request at about four characters per token, always keeps the current turn, shortens the oldest tool output first and only then leaves the oldest turns out. A turn that is left out is replaced by a short digest naming what was asked and which tools ran, so the thread keeps its shape without carrying the text. The window defaults to 1,000,000 tokens and can be set to another size in Settings.
 
 The top bar shows a live context meter. Tap it for the window use and the point where the thread is compacted, a Compact button that keeps older messages in the chat but leaves them out of the next requests (Restore puts them back), cumulative input, cached input, output and reasoning output reported by the provider, and the compaction history. Compacting never deletes messages.
 

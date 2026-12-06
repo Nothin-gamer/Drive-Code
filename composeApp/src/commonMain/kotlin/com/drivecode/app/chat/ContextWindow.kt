@@ -2,6 +2,7 @@ package com.drivecode.app.chat
 
 import com.drivecode.app.model.ChatMessage
 import com.drivecode.app.model.Role
+import com.drivecode.app.tools.Tools
 
 /**
  * How much of the model's window the thread takes, and what had to be left out
@@ -60,6 +61,9 @@ object ContextWindow {
     private const val MIN_BUDGET = 2_000
     private const val RECENT_TOOL_KEEP = 4
     private const val STUB_AFTER_CHARS = 400
+    private const val DIGEST_LINES = 12
+    private const val DIGEST_CHARS = 1_400
+    private const val DIGEST_ID = "context-digest"
 
     /** Rough size of a string: about four characters per token. */
     fun estimateTokens(text: String): Int =
@@ -125,26 +129,58 @@ object ContextWindow {
 
         var dropped = 0
         var kept: List<ChatMessage> = trimmed
+        val removed = mutableListOf<ChatMessage>()
         if (systemTokens + sizeOf(trimmed) > budget) {
             // Stage two: leave out the oldest turns, never the newest one.
             val turns = splitTurns(trimmed).toMutableList()
             while (turns.size > 1 && systemTokens + turns.sumOf { turn -> sizeOf(turn) } > budget) {
-                turns.removeAt(0)
+                removed += turns.removeAt(0)
                 dropped++
             }
             kept = turns.flatten()
         }
 
+        // A short list of what the left-out turns did keeps the thread coherent
+        // without carrying their full text.
+        val digest = if (removed.isEmpty()) null else compactionDigest(removed)
+        val outgoing = if (digest == null) kept else listOf(digest) + kept
+
         return ContextPlan(
-            messages = kept,
+            messages = outgoing,
             info = ContextInfo(
                 limit = limit,
-                used = systemTokens + sizeOf(kept),
+                used = systemTokens + sizeOf(outgoing),
                 reserve = reserve,
-                messages = kept.size,
+                messages = outgoing.size,
                 stubbed = stubbed,
                 dropped = dropped,
             ),
+        )
+    }
+
+    /** One user turn naming the prompts and tools the window no longer holds. */
+    private fun compactionDigest(messages: List<ChatMessage>): ChatMessage? {
+        val lines = LinkedHashSet<String>()
+        messages.forEach { message ->
+            when (message.role) {
+                Role.USER -> message.content.lineSequence()
+                    .firstOrNull { it.isNotBlank() }
+                    ?.let { lines += "- asked: " + it.trim().take(90) }
+
+                Role.ASSISTANT -> message.toolCalls.forEach { call ->
+                    lines += "- " + call.name + ": " + Tools.describe(call).removePrefix(call.name).trim().take(110)
+                }
+
+                else -> Unit
+            }
+        }
+        if (lines.isEmpty()) return null
+        val body = lines.toList().takeLast(DIGEST_LINES).joinToString("\n")
+        return ChatMessage(
+            id = DIGEST_ID,
+            role = Role.USER,
+            content = ("Earlier turns left out to fit the window; they were already handled, " +
+                "so do not repeat them and do not ask about them again:\n" + body).take(DIGEST_CHARS),
         )
     }
 
