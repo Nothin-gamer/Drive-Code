@@ -16,6 +16,7 @@
     <string name="app_open_folder">Open folder</string>
     <string name="app_search_chats">Search chats...</string>
     <string name="app_no_chats">No chats yet.</string>
+    <string name="app_no_project">no folder</string>
     <string name="app_no_matching_chats">No matching chats.</string>
     <string name="app_tools_on">tools on</string>
     <string name="app_chat_only">chat only</string>

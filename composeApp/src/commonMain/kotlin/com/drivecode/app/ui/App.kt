@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -41,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
@@ -636,6 +638,16 @@ fun ChatListPanel(
         }
     }
 
+    // Chats from different folders sit under a folder row, newest folder first.
+    val groups = remember(filtered) {
+        val ordered = LinkedHashMap<String, MutableList<Conversation>>()
+        filtered.forEach { chat ->
+            ordered.getOrPut(chat.workspace.trim()) { mutableListOf() } += chat
+        }
+        ordered
+    }
+    val collapsed = remember { mutableStateMapOf<String, Boolean>() }
+
     val headerHeight = if (isTouchPlatform) LayoutTokens.topBarTouchHeight else LayoutTokens.topBarHeight
 
     Column(modifier.background(Surface)) {
@@ -758,16 +770,40 @@ fun ChatListPanel(
                 contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xs),
                 verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
             ) {
-                items(filtered, key = { it.id }) { conversation ->
+                val chatRow: @Composable (Conversation, Boolean) -> Unit = { conversation, nested ->
                     ConversationRow(
                         conversation = conversation,
                         selected = conversation.id == state.activeId,
+                        nested = nested,
                         onClick = {
                             controller.selectConversation(conversation.id)
                             onNavigate()
                         },
                         onDelete = { controller.deleteConversation(conversation.id) },
                     )
+                }
+                if (groups.size <= 1) {
+                    items(filtered, key = { it.id }) { conversation ->
+                        chatRow(conversation, false)
+                    }
+                } else {
+                    groups.forEach { (path, chats) ->
+                        val open = collapsed[path] != true
+                        item(key = "project:$path") {
+                            ProjectRow(
+                                label = folderNameOf(path)
+                                    ?: stringResource(Res.string.app_no_project),
+                                count = chats.size,
+                                open = open,
+                                onClick = { collapsed[path] = open },
+                            )
+                        }
+                        if (open) {
+                            items(chats, key = { it.id }) { conversation ->
+                                chatRow(conversation, true)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -839,12 +875,53 @@ private fun folderNameOf(path: String): String? = path
     ?.substringAfterLast('\\')
     ?.takeIf { it.isNotBlank() }
 
+/** A folder that holds chats, with a count and a chevron that folds the group. */
+@Composable
+private fun ProjectRow(
+    label: String,
+    count: Int,
+    open: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = if (isTouchPlatform) TouchTokens.buttonMinSize else 32.dp)
+            .clip(RoundedCornerShape(Radius.sm))
+            .clickable(role = SemanticsRole.Button, onClick = onClick)
+            .padding(horizontal = Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        GlyphIcon(Glyph.Folder, TextSubtle, size = 14.dp)
+        Spacer(Modifier.width(Spacing.md))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = count.toString(),
+            style = MaterialTheme.typography.labelSmall,
+            color = TextSubtle,
+        )
+        Spacer(Modifier.width(Spacing.xs))
+        Box(Modifier.rotate(if (open) 0f else -90f)) {
+            GlyphIcon(Glyph.Chevron, TextSubtle, size = 12.dp)
+        }
+    }
+}
+
 @Composable
 private fun ConversationRow(
     conversation: Conversation,
     selected: Boolean,
     onClick: () -> Unit,
     onDelete: () -> Unit,
+    nested: Boolean = false,
 ) {
     Surface(
         color = if (selected) SurfaceHover else Color.Transparent,
@@ -856,12 +933,19 @@ private fun ConversationRow(
                 .fillMaxWidth()
                 .heightIn(min = if (isTouchPlatform) TouchTokens.buttonMinSize else 34.dp)
                 .clickable(role = SemanticsRole.Button, onClick = onClick)
-                .padding(start = Spacing.sm, end = if (isTouchPlatform) Spacing.xxs else 0.dp),
+                .padding(
+                    start = Spacing.sm + if (nested) Spacing.lg else 0.dp,
+                    end = if (isTouchPlatform) Spacing.xxs else 0.dp,
+                ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             GlyphIcon(
                 glyph = Glyph.Chat,
-                tint = if (selected) TextSecondary else TextSubtle,
+                tint = when {
+                    selected -> TextSecondary
+                    nested -> Accent
+                    else -> TextSubtle
+                },
                 size = 14.dp,
             )
             Spacer(Modifier.width(Spacing.md))
