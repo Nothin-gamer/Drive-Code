@@ -1,7 +1,6 @@
 package com.drivecode.app.tools
 
 import java.io.File
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -20,7 +19,6 @@ internal object BackgroundCommands {
     private const val MAX_LINES = 600
     private const val MAX_LINE_CHARS = 400
     private const val MAX_CHARS = 60_000
-    private const val STOP_GRACE_MS = 2_000L
 
     private val lock = Any()
     private val counter = AtomicInteger(0)
@@ -48,8 +46,7 @@ internal object BackgroundCommands {
         runCatching {
             Runtime.getRuntime().addShutdownHook(
                 Thread {
-                    val open = synchronized(lock) { sessions.toList() }
-                    open.forEach { session -> runCatching { session.process.destroyForcibly() } }
+                    synchronized(lock) { sessions.toList() }.forEach { session -> kill(session) }
                 },
             )
         }
@@ -156,13 +153,7 @@ internal object BackgroundCommands {
             return ToolResult("${session.id} had already finished with exit $code.\n$last")
         }
 
-        runCatching { session.process.descendants().forEach { child -> runCatching { child.destroy() } } }
-        runCatching { session.process.destroy() }
-        val ended = runCatching { session.process.waitFor(STOP_GRACE_MS, TimeUnit.MILLISECONDS) }
-            .getOrDefault(false)
-        if (!ended) runCatching { session.process.destroyForcibly() }
-        session.exitCode = null
-        session.running = false
+        kill(session)
         synchronized(lock) { sessions.remove(session) }
 
         return ToolResult("Stopped ${session.id}: ${session.command}\nLast output:\n$last")
@@ -181,14 +172,18 @@ internal object BackgroundCommands {
     /** Leaving a folder takes its servers with it, so nothing is left running unseen. */
     fun stopOutside(root: String) {
         val leaving = synchronized(lock) { sessions.filter { it.root != root } }
-        leaving.forEach { session ->
-            if (session.running) {
-                runCatching { session.process.descendants().forEach { child -> runCatching { child.destroy() } } }
-                runCatching { session.process.destroy() }
-                session.running = false
-            }
-        }
+        leaving.forEach { session -> if (session.running) kill(session) }
         synchronized(lock) { sessions.removeAll { it.root != root } }
+    }
+
+    /** A shell that started a server can outlive its own process, so the tree goes first. */
+    private fun kill(session: Session) {
+        runCatching {
+            session.process.descendants().forEach { child -> runCatching { child.destroyForcibly() } }
+        }
+        runCatching { session.process.destroyForcibly() }
+        session.exitCode = null
+        session.running = false
     }
 
     private fun find(root: String, id: String): Session? {
