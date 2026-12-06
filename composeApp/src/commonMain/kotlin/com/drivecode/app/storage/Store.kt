@@ -41,6 +41,11 @@ class FileStore(
                 val key = settings.keyFor(kind)
                 if (key.isBlank()) secrets.delete(kind.secretName) else secrets.write(kind.secretName, key)
             }
+            if (settings.githubToken.isBlank()) {
+                secrets.delete(UPDATE_TOKEN)
+            } else {
+                secrets.write(UPDATE_TOKEN, settings.githubToken)
+            }
             platform.write(SETTINGS_KEY, AppJson.encodeToString(settings.withoutKeys()))
         }
     }
@@ -68,6 +73,9 @@ class FileStore(
             val stored = secrets.read(kind.secretName)
             if (!stored.isNullOrBlank()) merged = merged.withKey(kind, stored)
         }
+        secrets.read(UPDATE_TOKEN)?.takeIf { it.isNotBlank() }?.let { token ->
+            merged = merged.copy(githubToken = token)
+        }
         return merged
     }
 
@@ -77,6 +85,7 @@ class FileStore(
     private companion object {
         const val SETTINGS_KEY = "settings.json"
         const val CHAT_PREFIX = "chat-"
+        const val UPDATE_TOKEN = "updates.token"
     }
 }
 
@@ -98,4 +107,5 @@ private fun AppSettings.withoutKeys(): AppSettings = copy(
     openai = openai.copy(apiKey = ""),
     gemini = gemini.copy(apiKey = ""),
     anthropic = anthropic.copy(apiKey = ""),
+    githubToken = "",
 )

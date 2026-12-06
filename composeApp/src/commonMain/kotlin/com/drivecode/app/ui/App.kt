@@ -269,6 +269,7 @@ fun DriveCodeApp(controller: ChatController = remember { ChatController() }) {
                         },
                         onPickFolder = { initial -> openDirectoryPicker(initial) },
                         onTestConnection = { draft -> controller.testConnection(draft) },
+                        onCheckUpdates = { token -> controller.checkForUpdates(token) },
                         modifier = Modifier
                             .align(Alignment.Center)
                             .fillMaxWidth(0.94f)

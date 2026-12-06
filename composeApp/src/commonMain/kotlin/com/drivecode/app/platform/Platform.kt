@@ -25,3 +25,6 @@ expect class PlatformStorage() {
     fun delete(name: String)
     fun list(): List<String>
 }
+
+/** Hands a web address to the platform browser; false when it could not open. */
+expect fun openUrl(url: String): Boolean

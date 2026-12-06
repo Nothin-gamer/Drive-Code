@@ -31,6 +31,25 @@ val releasePatch = releaseNumbers.getOrElse(2) { 0 }
 val releaseVersionCode = releaseMajor * 1_000_000 + releaseMinor * 1_000 + releasePatch
 val releasePackageVersion = "$releaseMajor.$releaseMinor.$releasePatch"
 
+// The app reports the version it was built with, so the build stamps one small
+// generated source file with the same number the installers use.
+val versionSourceDir = layout.buildDirectory.dir("generated/appVersion")
+val generateAppVersion = tasks.register("generateAppVersion") {
+    val version = releasePackageVersion
+    val output = versionSourceDir
+    inputs.property("version", version)
+    outputs.dir(output)
+    doLast {
+        val file = output.get().file("com/drivecode/app/AppVersion.kt").asFile
+        file.parentFile.mkdirs()
+        file.writeText(
+            "package com.drivecode.app\n\n" +
+                "/** Release version this build was stamped with. */\n" +
+                "const val APP_VERSION = \"$version\"\n",
+        )
+    }
+}
+
 kotlin {
     androidTarget {
         compilerOptions {
@@ -46,6 +65,7 @@ kotlin {
 
     sourceSets {
         val commonMain by getting {
+            kotlin.srcDir(versionSourceDir)
             dependencies {
                 implementation(compose.runtime)
                 implementation(compose.foundation)
@@ -79,6 +99,11 @@ kotlin {
             }
         }
     }
+}
+
+// Common code reads the generated version file, so every compilation needs it.
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask<*>>().configureEach {
+    dependsOn(generateAppVersion)
 }
 
 android {

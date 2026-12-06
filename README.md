@@ -122,6 +122,12 @@ Release builds need your own signing config added to `composeApp/build.gradle.kt
 
 No database, no cloud sync. Deleting those folders resets the app.
 
+## Updates
+
+- Settings → App updates shows the version this build carries and a `check` action. The build stamps it from `-PdriveCodeVersion=1.2.0` (default `1.0.0`), so an installer only reports the number it was built with.
+- The check reads the repository's newest release from GitHub and compares the dotted numbers, ignoring a leading `v` and any pre-release suffix. It says whether this build is current or names the newer release, and that release page opens in the browser.
+- The repository is private, so the request needs a read-only token pasted in the same section. The token goes to the platform secret store, never `settings.json`. Without a token the check reports that the feed is unavailable instead of claiming this build is current.
+
 ## Layout
 
 ```

@@ -140,6 +140,16 @@
     <string name="settings_phone_clients">%1$d phone connected on port %2$d.</string>
     <string name="settings_phone_waiting">Waiting for a phone on port %1$d.</string>
     <string name="settings_phone_saved">Saved settings start the server. Save to apply changes.</string>
+    <string name="settings_updates">App updates</string>
+    <string name="settings_updates_version">You are on version %1$s.</string>
+    <string name="settings_updates_check">check</string>
+    <string name="settings_updates_checking">checking</string>
+    <string name="settings_updates_latest">%1$s is the newest release.</string>
+    <string name="settings_updates_available">Release %1$s is out; this build is %2$s.</string>
+    <string name="settings_updates_open">release page</string>
+    <string name="settings_updates_token">github token</string>
+    <string name="settings_updates_token_hint">read-only token for the release feed</string>
+    <string name="settings_updates_help">Only used to read releases from GitHub. Kept in the platform secret store.</string>
     <string name="settings_cancel">cancel</string>
     <string name="settings_save">save</string>
 

@@ -31,6 +31,8 @@ import com.drivecode.app.tools.ToolResult
 import com.drivecode.app.tools.ToolRunner
 import com.drivecode.app.tools.Tools
 import com.drivecode.app.tools.createToolRunner
+import com.drivecode.app.update.UpdateCheck
+import com.drivecode.app.update.checkForUpdates as checkReleaseFeed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -227,6 +229,9 @@ class ChatController(
     /** Checks an unsaved draft from Settings without touching the live settings. */
     suspend fun testConnection(candidate: AppSettings): ConnectionTest =
         testProviderConnection(candidate)
+
+    /** Reads the newest release for the version stamped into this build. */
+    suspend fun checkForUpdates(token: String): UpdateCheck = checkReleaseFeed(token)
 
     fun resolveApproval(
         approved: Boolean,

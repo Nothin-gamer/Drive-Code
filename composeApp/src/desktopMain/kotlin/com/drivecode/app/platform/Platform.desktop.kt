@@ -42,6 +42,15 @@ actual fun localNetworkAddresses(): List<String> = runCatching {
         .distinct()
 }.getOrDefault(emptyList())
 
+actual fun openUrl(url: String): Boolean = runCatching {
+    if (!java.awt.Desktop.isDesktopSupported()) {
+        false
+    } else {
+        java.awt.Desktop.getDesktop().browse(java.net.URI(url))
+        true
+    }
+}.getOrDefault(false)
+
 /** App data folder shared by settings, chats and stored keys. */
 internal fun dataDirectory(): File = run {
     val home = System.getProperty("user.home") ?: "."

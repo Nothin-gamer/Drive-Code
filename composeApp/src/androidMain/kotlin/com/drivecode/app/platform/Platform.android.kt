@@ -1,6 +1,8 @@
 package com.drivecode.app.platform
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 
 object AndroidApp {
     lateinit var context: Context
@@ -18,6 +20,12 @@ actual val isTouchPlatform: Boolean = true
 actual suspend fun openDirectoryPicker(initialPath: String): String? = null
 
 actual fun localNetworkAddresses(): List<String> = emptyList()
+
+actual fun openUrl(url: String): Boolean = runCatching {
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    AndroidApp.context.startActivity(intent)
+    true
+}.getOrDefault(false)
 
 actual class PlatformStorage actual constructor() {
 

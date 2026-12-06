@@ -159,6 +159,8 @@ data class AppSettings(
     val phoneControlCode: String = "",
     val remoteHost: String = "",
     val remoteCode: String = "",
+    /** Optional read-only token for the private release feed. */
+    val githubToken: String = "",
 ) {
     fun credential(): Credential = when (provider) {
         ProviderKind.OPENAI -> openai

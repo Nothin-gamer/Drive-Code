@@ -40,6 +40,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.drivecode.app.APP_VERSION
 import com.drivecode.app.chat.ChatUiState
 import com.drivecode.app.chat.ContextWindow
 import com.drivecode.app.chat.formatTokens
@@ -48,10 +49,12 @@ import com.drivecode.app.model.DEFAULT_SYSTEM_PROMPT
 import com.drivecode.app.model.ProviderKind
 import com.drivecode.app.platform.isTouchPlatform
 import com.drivecode.app.platform.localNetworkAddresses
+import com.drivecode.app.platform.openUrl
 import com.drivecode.app.platform.supportsAgentTools
 import com.drivecode.app.provider.ConnectionTest
 import com.drivecode.app.remote.newPairCode
 import com.drivecode.app.resources.*
+import com.drivecode.app.update.UpdateCheck
 import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.launch
 
@@ -62,17 +65,25 @@ fun SettingsPanel(
     onSave: (AppSettings) -> Unit,
     onPickFolder: suspend (String) -> String?,
     onTestConnection: suspend (AppSettings) -> ConnectionTest,
+    onCheckUpdates: suspend (String) -> UpdateCheck,
     modifier: Modifier = Modifier,
 ) {
     var draft by remember(state.settings) { mutableStateOf(state.settings) }
     var showKey by remember { mutableStateOf(false) }
+    var showUpdateToken by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<ConnectionTest?>(null) }
+    var checkingUpdates by remember { mutableStateOf(false) }
+    var updateResult by remember { mutableStateOf<UpdateCheck?>(null) }
     val scope = rememberCoroutineScope()
     val credential = draft.credential()
 
     LaunchedEffect(draft.provider, credential.apiKey, credential.baseUrl, credential.model) {
         testResult = null
+    }
+
+    LaunchedEffect(draft.githubToken) {
+        updateResult = null
     }
 
     val sheetHorizontal = if (isTouchPlatform) Spacing.lg else Spacing.xl
@@ -594,6 +605,84 @@ fun SettingsPanel(
                         )
                     }
                 }
+
+                Spacer(Modifier.height(Spacing.xl))
+                HorizontalDivider(thickness = Stroke.hairline, color = OutlineSubtle)
+                Spacer(Modifier.height(Spacing.lg))
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(Res.string.settings_updates),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = TextPrimary,
+                        )
+                        Text(
+                            text = stringResource(Res.string.settings_updates_version, APP_VERSION),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMuted,
+                        )
+                    }
+                    Spacer(Modifier.width(Spacing.md))
+                    PillButton(
+                        label = if (checkingUpdates) {
+                            stringResource(Res.string.settings_updates_checking)
+                        } else {
+                            stringResource(Res.string.settings_updates_check)
+                        },
+                        enabled = !checkingUpdates,
+                        onClick = {
+                            checkingUpdates = true
+                            scope.launch {
+                                updateResult = onCheckUpdates(draft.githubToken)
+                                checkingUpdates = false
+                            }
+                        },
+                    )
+                }
+
+                val update = updateResult
+                if (update != null) {
+                    Spacer(Modifier.height(Spacing.sm))
+                    Text(
+                        text = updateMessage(update),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = when (update) {
+                            is UpdateCheck.Failed -> Danger
+                            is UpdateCheck.Available -> Accent
+                            is UpdateCheck.UpToDate -> TextMuted
+                        },
+                    )
+                    if (update is UpdateCheck.Available) {
+                        Spacer(Modifier.height(Spacing.xs))
+                        PillButton(
+                            label = stringResource(Res.string.settings_updates_open),
+                            onClick = { openUrl(update.url) },
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(Spacing.md))
+                CompactField(
+                    label = stringResource(Res.string.settings_updates_token),
+                    actionLabel = if (showUpdateToken) {
+                        stringResource(Res.string.settings_hide)
+                    } else {
+                        stringResource(Res.string.settings_show)
+                    },
+                    onAction = { showUpdateToken = !showUpdateToken },
+                    value = draft.githubToken,
+                    hint = stringResource(Res.string.settings_updates_token_hint),
+                    password = !showUpdateToken,
+                    mono = true,
+                    onChange = { draft = draft.copy(githubToken = it.trim()) },
+                )
+                Spacer(Modifier.height(Spacing.xs))
+                Text(
+                    text = stringResource(Res.string.settings_updates_help),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSubtle,
+                )
             }
 
             HorizontalDivider(thickness = Stroke.hairline, color = OutlineSubtle)
@@ -635,6 +724,13 @@ private fun connectionMessage(result: ConnectionTest, model: String): String = w
             else -> stringResource(Res.string.settings_test_ok_model, count)
         }
     }
+}
+
+@Composable
+private fun updateMessage(result: UpdateCheck): String = when (result) {
+    is UpdateCheck.UpToDate -> stringResource(Res.string.settings_updates_latest, result.version)
+    is UpdateCheck.Available -> stringResource(Res.string.settings_updates_available, result.version, APP_VERSION)
+    is UpdateCheck.Failed -> result.message
 }
 
 private fun folderName(path: String): String =
